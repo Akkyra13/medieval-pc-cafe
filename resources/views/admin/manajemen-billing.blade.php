@@ -3,7 +3,6 @@
 @section('title', 'Manajemen Billing & Tarif - Sistem Billing Warnet')
 
 @section('content')
-@include('partials.navbar-admin')
 @php
 $billsList = $paket ?? ($bills ?? ($packages ?? collect()));
 $eceranList = $eceran ?? collect();

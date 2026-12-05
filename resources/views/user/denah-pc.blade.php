@@ -3,7 +3,6 @@
 @section('title', 'Denah PC - Sistem Billing Warnet')
 
 @section('content')
-@include('partials.navbar-user')
 <main
     id="denah-page-root"
     class="container"

@@ -3,7 +3,6 @@
 @section('title', 'Beli Billing - Sistem Billing Warnet')
 
 @section('content')
-@include('partials.navbar-user')
 @php
 $billsList = $paket ?? ($bills ?? ($packages ?? collect()));
 $eceranList = $eceran ?? collect();
@@ -41,12 +40,13 @@ $zonesList = $zones ?? collect();
 
     <div class="card mt-16">
         <h3 style="margin-bottom:12px;">3. Ringkasan & Pembayaran</h3>
-        <form action="{{ route('user.billing.store') }}" method="POST">
+        <form action="{{ route('user.billing.store') }}" method="POST" data-flash="Memproses pembayaran billing...">
             @csrf
             <input type="hidden" id="billing-zone-id" name="id_zona" value="1">
             <input type="hidden" id="billing-package-id" name="id_paket" value="">
             <input type="hidden" id="billing-custom-hours" name="hours" value="3">
             <input type="hidden" id="billing-use-custom" name="use_custom" value="0">
+            <input type="hidden" id="billing-total-price" name="total_harga" value="0">
 
             <div class="muted">Zona: <strong id="summary-zone">-</strong></div>
             <div class="muted mt-12">Item: <strong id="summary-package">-</strong></div>

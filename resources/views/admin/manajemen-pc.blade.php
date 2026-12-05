@@ -3,11 +3,23 @@
 @section('title', 'Manajemen PC - Sistem Billing Warnet')
 
 @section('content')
-@include('partials.navbar-admin')
 @php
 $pcsList = $pcs ?? collect();
 $zonesList = $zones ?? collect();
 $usersList = $users ?? ($accounts ?? collect());
+
+$pcsCollection = $pcsList instanceof \Illuminate\Support\Collection ? $pcsList : collect($pcsList);
+$pcStatsData = $jumlPc ?? [
+'total' => $pcsCollection->count(),
+'occupied' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'O')->count(),
+'maintenace' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'M')->count(),
+'available' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'A')->count(),
+];
+
+$totalPc = (int) data_get($pcStatsData, 'total', $pcsCollection->count());
+$occupiedPc = (int) data_get($pcStatsData, 'occupied', 0);
+$maintenancePc = (int) data_get($pcStatsData, 'maintenace', data_get($pcStatsData, 'maintenance', 0));
+$availablePc = (int) data_get($pcStatsData, 'available', 0);
 
 $statusMap = [
 'O' => 'Occupied',
@@ -135,7 +147,8 @@ return '-';
     id="admin-pc-root"
     class="container"
     data-pcs='@json($pcsList)'
-    data-zones='@json($zonesList)'>
+    data-zones='@json($zonesList)'
+    data-pc-stats='@json($pcStatsData)'>
     <div class="section-header">
         <div>
             <div class="section-title">Manajemen Komputer & Status Sesi</div>
@@ -143,11 +156,28 @@ return '-';
         </div>
     </div>
 
-    <div id="admin-pc-stats" class="grid-4"></div>
+    <div id="admin-pc-stats" class="grid-4">
+        <div class="card">
+            <div class="muted">Total Unit</div>
+            <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $totalPc }}</div>
+        </div>
+        <div class="card">
+            <div class="muted">Available</div>
+            <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $availablePc }}</div>
+        </div>
+        <div class="card">
+            <div class="muted">Occupied</div>
+            <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $occupiedPc }}</div>
+        </div>
+        <div class="card">
+            <div class="muted">Maintenace</div>
+            <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $maintenancePc }}</div>
+        </div>
+    </div>
 
     <div class="card mt-16">
         <h3 style="margin-bottom:12px;">Tambah Komputer Baru</h3>
-        <form action="{{ route('admin.pc.store') }}" method="POST">
+        <form action="{{ route('admin.pc.store') }}" method="POST" data-flash="Menyimpan data PC baru...">
             @csrf
             <div class="grid-4">
                 <div class="form-group">
@@ -181,9 +211,9 @@ return '-';
                 </div>
                 <div class="form-group">
                     <label for="pc-status-input">Status</label>
-                    <select id="pc-status-input" name="status" class="form-control">
+                    <select id="pc-status-input" name="status_pc" class="form-control">
                         @foreach ($statusOptions as $stCode)
-                        <option value="{{ $stCode }}" {{ strtoupper((string) old('status')) === $stCode ? 'selected' : '' }}>
+                        <option value="{{ $stCode }}" {{ strtoupper((string) old('status_pc', old('status'))) === $stCode ? 'selected' : '' }}>
                             {{ $statusMap[$stCode] }}
                         </option>
                         @endforeach
@@ -197,7 +227,7 @@ return '-';
 
     <div class="card mt-16">
         <div class="toolbar">
-            <input id="admin-pc-search" class="form-control" type="text" placeholder="Cari ID PC, IP, atau user...">
+            <input id="admin-pc-search" class="form-control" type="text" placeholder="Cari zona, status, atau user...">
             <select id="admin-pc-status" class="form-control" style="max-width:220px;">
                 <option value="ALL">Semua Status</option>
                 @foreach ($statusOptions as $stCode)
@@ -210,9 +240,7 @@ return '-';
             <table>
                 <thead>
                     <tr>
-                        <th>ID PC</th>
                         <th>Zona</th>
-                        <th>IP Address</th>
                         <th>Status</th>
                         <th>User Aktif</th>
                         <th>Update & Hapus</th>
@@ -223,22 +251,19 @@ return '-';
                     @php
                     $pcId = data_get($pc, 'id_pc', data_get($pc, 'id'));
                     $pcZoneName = data_get($pc, 'nama_zona', data_get($pc, 'zone.nama_zona', data_get($pc, 'zone.name', data_get($pc, 'id_zona', data_get($pc, 'zoneId', 1)))));
-                    $pcIp = data_get($pc, 'ip_address', data_get($pc, 'ip', '-'));
                     $rawPcStatus = data_get($pc, 'status', data_get($pc, 'status_pc', 'A'));
                     $pcStatusLabel = $formatPcStatus($rawPcStatus);
                     $pcUser = $resolvePcUser($pc, $pcId, $rawPcStatus);
                     @endphp
                     <tr>
-                        <td><strong>{{ $pcId }}</strong></td>
                         <td>{{ $pcZoneName }}</td>
-                        <td>{{ $pcIp }}</td>
                         <td>{{ $pcStatusLabel }}</td>
                         <td>{{ $pcUser }}</td>
                         <td>
-                            <form action="{{ route('admin.pc.update', $pcId) }}" method="POST" style="display:inline-flex; gap:6px; align-items:center;">
+                            <form action="{{ route('admin.pc.update', $pcId) }}" method="POST" style="display:inline-flex; gap:6px; align-items:center;" data-flash="Memperbarui status PC {{ $pcId }}...">
                                 @csrf
                                 @method('PUT')
-                                <select name="status" class="form-control" style="width:auto;">
+                                <select name="status_pc" class="form-control" style="width:auto;">
                                     @foreach ($statusOptions as $stCode)
                                     @php
                                     $stLabel = $statusMap[$stCode];
@@ -250,7 +275,12 @@ return '-';
                                 </select>
                                 <button class="btn btn-secondary btn-sm" type="submit">Update</button>
                             </form>
-                            <form action="{{ route('admin.pc.destroy', $pcId) }}" method="POST" style="display:inline-block; margin-left:4px;">
+                            <form
+                                action="{{ route('admin.pc.destroy', $pcId) }}"
+                                method="POST"
+                                style="display:inline-block; margin-left:4px;"
+                                data-confirm="Yakin ingin menghapus PC {{ $pcId }}?"
+                                onsubmit="return confirm(this.dataset.confirm || 'Yakin ingin menghapus data ini?');">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-danger btn-sm" type="submit">Hapus</button>

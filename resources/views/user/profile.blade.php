@@ -3,70 +3,93 @@
 @section('title', 'Profil Member - Sistem Billing Warnet')
 
 @section('content')
-@include('partials.navbar-user')
-
 @php
-    $userObj = $user ?? null;
-    $billingObj = $billing ?? null;
+$userObj = $user ?? auth()->user();
+$billingObj = $billing ?? null;
 
-    $transactionsList = $transactions
-        ?? ($riwayatTransaksi
-        ?? ($userTransactions
-        ?? ($transaksi
-        ?? ($history
-        ?? (data_get($userObj, 'transactions')
-        ?? (data_get($userObj, 'transaksi')
-        ?? collect()))))));
+$transactionsList = $transactions
+?? $riwayatTransaksi
+?? $userTransactions
+?? $transaksi
+?? $history
+?? data_get($userObj, 'transactions')
+?? data_get($userObj, 'transaksi')
+?? data_get($userObj, 'riwayatTransaksi')
+?? data_get($userObj, 'riwayat_transaksi')
+?? collect();
 
-    $formatJamMenit = function ($menit) {
-        $totalMenit = max(0, (int) ($menit ?? 0));
-        $jam = intdiv($totalMenit, 60);
-        $sisaMenit = $totalMenit % 60;
-        return $jam . 'j ' . str_pad((string) $sisaMenit, 2, '0', STR_PAD_LEFT) . 'm';
-    };
+$transactionsCollection = $transactionsList instanceof \Illuminate\Support\Collection
+? $transactionsList
+: collect(is_array($transactionsList) ? $transactionsList : []);
 
-    $ambilKuotaZona = function ($billing, $zonaKeys, $idZona) {
-        if (empty($billing)) return 0;
+$toZeroNumber = function ($value): int|float {
+if (is_null($value) || $value === '' || is_bool($value)) {
+return 0;
+}
+if (is_string($value)) {
+$cleaned = preg_replace('/[^\d.-]/', '', $value);
+if ($cleaned === '' || $cleaned === '-' || !is_numeric($cleaned)) {
+return 0;
+}
+return 0 + $cleaned;
+}
+return is_numeric($value) ? (0 + $value) : 0;
+};
 
-        if ($billing instanceof \Illuminate\Support\Collection || is_array($billing)) {
-            foreach ($zonaKeys as $key) {
-                $val = data_get($billing, $key);
-                if (!is_null($val) && !is_array($val) && !is_object($val)) {
-                    return (int) $val;
-                }
-            }
-            $byId = data_get($billing, $idZona);
-            if (!is_null($byId) && !is_array($byId) && !is_object($byId)) {
-                return (int) $byId;
-            }
+$formatJamMenit = function ($menit) use ($toZeroNumber) {
+$totalMenit = max(0, (int) $toZeroNumber($menit));
+$jam = intdiv($totalMenit, 60);
+$sisaMenit = $totalMenit % 60;
+return $jam . 'j ' . str_pad((string) $sisaMenit, 2, '0', STR_PAD_LEFT) . 'm';
+};
 
-            foreach ($billing as $item) {
-                $itemZona = strtolower((string) data_get($item, 'zona', data_get($item, 'zone', data_get($item, 'nama_zona', data_get($item, 'id_zona', '')))));
-                if (in_array($itemZona, array_map('strtolower', $zonaKeys), true) || (string) $itemZona === (string) $idZona) {
-                    return (int) data_get($item, 'sisa_menit', data_get($item, 'menit', data_get($item, 'kuota', data_get($item, 'saldo', 0))));
-                }
-            }
-        }
+$formatRupiah = function ($nominal) use ($toZeroNumber) {
+$val = max(0, $toZeroNumber($nominal));
+return 'Rp ' . number_format($val, 0, ',', '.');
+};
 
-        foreach ($zonaKeys as $key) {
-            $val = data_get($billing, $key);
-            if (!is_null($val)) {
-                return (int) $val;
-            }
-        }
+$ambilKuotaZona = function ($billing, $zonaKeys, $idZona) use ($toZeroNumber) {
+if (empty($billing)) return 0;
 
-        return (int) data_get($billing, 'sisa_menit', data_get($billing, 'menit', data_get($billing, 'kuota', 0)));
-    };
+if ($billing instanceof \Illuminate\Support\Collection || is_array($billing)) {
+foreach ($zonaKeys as $key) {
+$val = data_get($billing, $key);
+if (!is_null($val) && !is_array($val) && !is_object($val)) {
+return max(0, (int) $toZeroNumber($val));
+}
+}
+$byId = data_get($billing, $idZona);
+if (!is_null($byId) && !is_array($byId) && !is_object($byId)) {
+return max(0, (int) $toZeroNumber($byId));
+}
 
-    $commonerMenit = $ambilKuotaZona($billingObj, ['commoner', 'sisa_commoner', 'quota_commoner'], 1);
-    $nobleMenit    = $ambilKuotaZona($billingObj, ['noble', 'sisa_noble', 'quota_noble'], 2);
-    $royaltyMenit  = $ambilKuotaZona($billingObj, ['royalty', 'sisa_royalty', 'quota_royalty'], 3);
+foreach ($billing as $item) {
+$itemZona = strtolower((string) data_get($item, 'zona', data_get($item, 'zone', data_get($item, 'nama_zona', data_get($item, 'id_zona', '')))));
+if (in_array($itemZona, array_map('strtolower', $zonaKeys), true) || (string) $itemZona === (string) $idZona) {
+return max(0, (int) $toZeroNumber(data_get($item, 'sisa_menit', data_get($item, 'menit', data_get($item, 'kuota', data_get($item, 'saldo', 0))))));
+}
+}
+}
 
-    $userId    = data_get($userObj, 'id_akun', data_get($userObj, 'id', '-'));
-    $username  = data_get($userObj, 'username', '-');
-    $namaUser  = data_get($userObj, 'name', data_get($userObj, 'nama', '-'));
-    $noTelp    = data_get($userObj, 'phone', data_get($userObj, 'no_hp', data_get($userObj, 'telepon', '-')));
-    $activePc  = data_get($userObj, 'active_pc', data_get($userObj, 'activePc', data_get($billingObj, 'id_pc', data_get($billingObj, 'pc_id'))));
+foreach ($zonaKeys as $key) {
+$val = data_get($billing, $key);
+if (!is_null($val) && !is_array($val) && !is_object($val)) {
+return max(0, (int) $toZeroNumber($val));
+}
+}
+
+return max(0, (int) $toZeroNumber(data_get($billing, 'sisa_menit', data_get($billing, 'menit', data_get($billing, 'kuota', 0)))));
+};
+
+$commonerMenit = $ambilKuotaZona($billingObj, ['commoner', 'sisa_commoner', 'quota_commoner'], 1);
+$nobleMenit = $ambilKuotaZona($billingObj, ['noble', 'sisa_noble', 'quota_noble'], 2);
+$royaltyMenit = $ambilKuotaZona($billingObj, ['royalty', 'sisa_royalty', 'quota_royalty'], 3);
+
+$userId = data_get($userObj, 'id_akun', data_get($userObj, 'id', '-'));
+$username = data_get($userObj, 'username', '-');
+$namaUser = data_get($userObj, 'name', data_get($userObj, 'nama', '-'));
+$noTelp = data_get($userObj, 'phone', data_get($userObj, 'no_hp', data_get($userObj, 'telepon', '-')));
+$activePc = data_get($userObj, 'active_pc', data_get($userObj, 'activePc', data_get($billingObj, 'id_pc', data_get($billingObj, 'pc_id'))));
 @endphp
 
 <main
@@ -74,8 +97,7 @@
     class="container"
     data-user='@json($userObj)'
     data-billing='@json($billingObj)'
-    data-transactions='@json($transactionsList)'
->
+    data-transactions='@json($transactionsCollection)'>
     <div class="section-header">
         <div>
             <div class="section-title">Profil Member & Sisa Billing</div>
@@ -151,7 +173,25 @@
                         <th>Nominal</th>
                     </tr>
                 </thead>
-                <tbody id="user-history-body"></tbody>
+                <tbody id="user-history-body">
+                    @foreach ($transactionsCollection as $trx)
+                    @php
+                    $trxId = data_get($trx, 'id_transaksi', data_get($trx, 'id', '-'));
+                    $trxWaktu = data_get($trx, 'created_at', data_get($trx, 'waktu_transaksi', data_get($trx, 'tanggal', '-')));
+                    $trxZona = data_get($trx, 'zona.nama_zona', data_get($trx, 'nama_zona', data_get($trx, 'zona', '-')));
+                    $trxDurasi = data_get($trx, 'durasi_menit', data_get($trx, 'durasi', 0));
+                    $trxMetode = data_get($trx, 'metode_pembayaran', data_get($trx, 'metode', '-'));
+                    $trxNominal = data_get($trx, 'total_bayar', data_get($trx, 'nominal', data_get($trx, 'harga', 0)));
+                    @endphp
+                    <tr>
+                        <td>{{ $trxId }}</td>
+                        <td>{{ $trxWaktu }}</td>
+                        <td>{{ $trxZona }} • {{ $formatJamMenit($trxDurasi) }}</td>
+                        <td>{{ $trxMetode }}</td>
+                        <td>{{ $formatRupiah($trxNominal) }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
             </table>
         </div>
     </div>

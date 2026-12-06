@@ -1,13 +1,16 @@
 @extends('layouts.app')
 
-@section('title', Login - Sistem Billing Warnet)
+@section('title', 'Login - Sistem Billing Warnet')
 
 @section('content')
 <div class="login-wrapper">
     <div class="login-card">
         <h1>Login Member</h1>
         <p>Masukkan akun warnet Anda</p>
-        <form id="login-form" action="{{ route('login') }}" method="POST">
+
+        @include('partials.flash-messages')
+
+        <form id="login-form" action="{{ route('login') }}" method="POST" data-flash="Memproses login...">
             @csrf
             <div class="form-group">
                 <label for="login-username">Username atau ID Member</label>
@@ -17,9 +20,6 @@
                 <label for="login-password">Password / PIN</label>
                 <input id="login-password" name="password" class="form-control" type="password" placeholder="Masukkan password atau PIN" required>
             </div>
-            @if ($errors->any())
-                <div class="muted mt-12">{{ $errors->first() }}</div>
-            @endif
             <button class="btn btn-primary" style="width:100%" type="submit">Masuk</button>
         </form>
     </div>

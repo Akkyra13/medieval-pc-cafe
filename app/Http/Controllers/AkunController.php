@@ -6,20 +6,25 @@ use Illuminate\Http\Request;
 use App\Models\Akun;
 use App\Models\Zona;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AkunController extends Controller
 {
-
     protected function validated(Request $r, ?string $id = null): array
     {
-        $cons = $r->validate([
-            'username' => ['required', 'string', 'max:20', 'min:5', Rule::unique('akun', 'username')->ignore($id, 'id_akun')],
-            'password' => 'required|min:8',
+        $cons = [
             'name' => 'required|string|min:5',
             'phone' => 'nullable|string|max:20|min:10',
-        ]);
+        ];
 
-        return $cons;
+        if ($id === null) {
+            $cons = [
+                'password' => 'required|min:8',
+                'username' => ['required', 'string', 'max:20', 'min:5', Rule::unique('akun', 'username')->ignore($id, 'id_akun')],
+            ];
+        }
+
+        return $r->validate($cons);
     }
     /**
      * Display a listing of the resource.
@@ -79,11 +84,9 @@ class AkunController extends Controller
      */
     public function update(Request $request, string $id)
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, $id);
 
         Akun::where('id_akun', $id)->update([
-            'username' => $data['username'],
-            'password' => Hash::make($data['password']),
             'nama' => $data['name'],
             'notelp' => $data['phone'],
         ]);

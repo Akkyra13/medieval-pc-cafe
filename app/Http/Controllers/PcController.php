@@ -7,30 +7,25 @@ use App\Models\Pc;
 use App\Models\Zona;
 use App\Models\SesiBermain;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Hash;
+// use Illuminate\Validation\Rule;
+// use Illuminate\Support\Facades\Hash;
 
 class PcController extends Controller
 {
     protected const STAT = [
         'O' => 'Occupied',
         'A' => 'Available',
-        'M' => 'Maintenace',
+        'M' => 'Maintenance',
     ];
     /**
      * Display a listing of the resource.
      */
-    protected function validated(Request $d, ?string $id = null): array
+    protected function validated(Request $d): array
     {
         $data = [
             'id_zona' => 'required|exists:zona,id_zona',
             'status_pc' => 'nullable|string|max:20',
         ];
-
-        if ($id === null) {
-            $data['id_pc'] = 'required|string|max:5|unique:pc,id_pc';
-        }
-
         return $d->validate($data);
     }
 
@@ -45,9 +40,16 @@ class PcController extends Controller
         $sessions = SesiBermain::whereNull('waktu_logout')
             ->whereNotNull('waktu_login')->get();
         $status = self::STAT;
+        $jumlPc =
+            [
+            'total' => $pcs->count(),
+            'occupied' => $pcs->where('status_pc', 'O')->count(),
+            'maintenace' => $pcs->where('status_pc', 'M')->count(),
+            'available' => $pcs->where('status_pc', 'A')->count(),
+            ];
 
         if (Auth::check() && Auth::user()->id_akses === 1) {
-            $output = view('admin.manajemen-pc', compact(['pcs', 'zones', 'sessions', 'status']));
+            $output = view('admin.manajemen-pc', compact(['pcs', 'zones', 'sessions', 'status', 'jumlPc']));
         } else {
             $output = view('user.denah-pc', compact(['pcs', 'zones', 'status']));
         }
@@ -76,7 +78,6 @@ class PcController extends Controller
         $data = $this->validated($request);
 
         Pc::create([
-            'id_pc' => $data['id_pc'],
             'id_zona' => $data['id_zona'],
             'status_pc' => $data['status_pc'],
         ]);
@@ -105,11 +106,9 @@ class PcController extends Controller
      */
     public function update(Request $request, string $id)
     {
-        $d = $this->validated($request, $id);
+        $d = $this->validated($request);
         Pc::where('id_pc', $id)->update([
             'status_pc' => $d['status_pc'],
-            'ip_address' => $d['ip_address'],
-            'id_zona' => $d['id_zona'],
         ]);
         return redirect()->route('admin.pc')->with('success', 'Informasi diperbarui');
     }

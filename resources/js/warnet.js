@@ -883,7 +883,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
   if (document.getElementById("denah-grid")) initDenahPage();
-  if (document.getElementById("billing-zones")) initBillingPage();
+  if (document.getElementById("billing-packages")) initBillingPage();
   if (document.getElementById("quota-commoner")) initProfilePage();
   if (document.getElementById("admin-pc-body")) initAdminPcPage();
   if (document.getElementById("admin-account-body")) initAdminAccountPage();
@@ -976,39 +976,33 @@ function getBillingQuantity() {
 
 function getOrderDetails() {
   const { zones, packages } = getResolvedBillingData();
-  const zone = zones.find(z => z.id === Number(warnetStore.selectedZoneId)) || zones[0] || warnetStore.zones[0];
-  const qty = getBillingQuantity();
-
-  if (warnetStore.useCustomHours) {
-    const hours = Math.max(1, parseNumberSafe(warnetStore.customHours, 1));
-    const rate = parseNumberSafe(zone?.ratePerHour, 0);
-    const unitPrice = rate * hours;
-    return {
-      zone,
-      pkg: null,
-      qty,
-      unitPrice,
-      label: `${zone.name} - Top-up (${hours} Jam)${qty > 1 ? ` x${qty}` : ""}`,
-      total: unitPrice * qty,
-      minutes: hours * 60 * qty
-    };
-  }
-
   const activePkgs = packages.filter(p => p.active);
   const pkg =
     activePkgs.find(p => p.id === Number(warnetStore.selectedPackageId)) ||
     activePkgs[0] ||
     packages[0] ||
     warnetStore.packages[0];
+
+  const matchedZone =
+    zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
+    warnetStore.zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
+    null;
+
+  const zoneName = !isEmptyPlaceholder(matchedZone?.name)
+    ? matchedZone.name
+    : (!isEmptyPlaceholder(pkg?.zoneName) ? pkg.zoneName : EMPTY_DATA_TEXT);
+
+  const qty = getBillingQuantity();
   const pkgHours = Math.max(1, parseNumberSafe(pkg?.hours, 1));
-  const unitPrice = resolvePackagePrice(pkg, zone) ?? 0;
+  const unitPrice = resolvePackagePrice(pkg, matchedZone) ?? 0;
 
   return {
-    zone,
+    zoneId: matchedZone?.id ?? pkg?.zoneId ?? "",
+    zoneName,
     pkg,
     qty,
     unitPrice,
-    label: `${zone.name} - ${pkg.name} (${pkgHours} Jam)${qty > 1 ? ` x${qty}` : ""}`,
+    label: pkg ? `${pkg.name} (${pkgHours} Jam)` : EMPTY_DATA_TEXT,
     total: unitPrice * qty,
     minutes: pkgHours * 60 * qty
   };
@@ -1016,14 +1010,7 @@ function getOrderDetails() {
 
 function initBillingPage() {
   const rootEl = document.getElementById("billing-page-root");
-  const { zones, packages } = getResolvedBillingData();
-
-  const initialZoneId = parseNumberSafe(rootEl?.dataset?.selectedZone, NaN);
-  if (Number.isFinite(initialZoneId) && zones.some(z => z.id === initialZoneId)) {
-    warnetStore.selectedZoneId = initialZoneId;
-  } else if (zones.length > 0 && !zones.some(z => z.id === Number(warnetStore.selectedZoneId))) {
-    warnetStore.selectedZoneId = zones[0].id;
-  }
+  const { packages } = getResolvedBillingData();
 
   const activePkgs = packages.filter(p => p.active);
   const initialPkgId = parseNumberSafe(rootEl?.dataset?.selectedPackage, NaN);
@@ -1037,32 +1024,11 @@ function initBillingPage() {
   const initialQty = parseInt(qtyInput?.value || rootEl?.dataset?.qty || warnetStore.quantity || 1, 10);
   warnetStore.quantity = Number.isFinite(initialQty) && initialQty >= 1 ? initialQty : 1;
 
-  const minusBtn = document.getElementById("custom-minus");
-  const plusBtn = document.getElementById("custom-plus");
-  const useCustomBtn = document.getElementById("use-custom-btn");
   const qtyMinusBtn = document.getElementById("qty-minus");
   const qtyPlusBtn = document.getElementById("qty-plus");
   const payBtn = document.getElementById("pay-billing-btn");
   const billingForm = payBtn ? payBtn.closest("form") : null;
 
-  if (minusBtn) {
-    minusBtn.addEventListener("click", () => {
-      if (warnetStore.customHours > 1) warnetStore.customHours -= 1;
-      renderBilling();
-    });
-  }
-  if (plusBtn) {
-    plusBtn.addEventListener("click", () => {
-      warnetStore.customHours += 1;
-      renderBilling();
-    });
-  }
-  if (useCustomBtn) {
-    useCustomBtn.addEventListener("click", () => {
-      warnetStore.useCustomHours = true;
-      renderBilling();
-    });
-  }
   if (qtyMinusBtn) {
     qtyMinusBtn.addEventListener("click", () => {
       if (getBillingQuantity() > 1) {
@@ -1106,16 +1072,12 @@ function syncBillingHiddenInputs() {
   const order = getOrderDetails();
   const zoneInput = document.getElementById("billing-zone-id");
   const pkgInput = document.getElementById("billing-package-id");
-  const hoursInput = document.getElementById("billing-custom-hours");
-  const useCustomInput = document.getElementById("billing-use-custom");
   const qtyHiddenInput = document.getElementById("billing-qty-hidden");
   const quantityHiddenInput = document.getElementById("billing-quantity-hidden");
   const totalInput = document.getElementById("billing-total-price");
 
-  if (zoneInput) zoneInput.value = order.zone.id;
-  if (pkgInput) pkgInput.value = warnetStore.useCustomHours || !order.pkg ? "" : order.pkg.id;
-  if (hoursInput) hoursInput.value = warnetStore.useCustomHours ? warnetStore.customHours : (order.pkg?.hours || 1);
-  if (useCustomInput) useCustomInput.value = warnetStore.useCustomHours ? "1" : "0";
+  if (zoneInput) zoneInput.value = order.zoneId;
+  if (pkgInput) pkgInput.value = order.pkg ? order.pkg.id : "";
   if (qtyHiddenInput) qtyHiddenInput.value = order.qty;
   if (quantityHiddenInput) quantityHiddenInput.value = order.qty;
   if (totalInput) totalInput.value = order.total;
@@ -1125,43 +1087,36 @@ function updateBillingSummaryText() {
   const order = getOrderDetails();
   const sumZoneEl = document.getElementById("summary-zone");
   const sumPkgEl = document.getElementById("summary-package");
-  const sumQtyEl = document.getElementById("summary-qty");
+  const sumUnitEl = document.getElementById("summary-unit-price");
   const sumTotalEl = document.getElementById("summary-total");
-  if (sumZoneEl) sumZoneEl.textContent = order.zone.name;
+
   if (sumPkgEl) sumPkgEl.textContent = order.label;
-  if (sumQtyEl) sumQtyEl.textContent = String(order.qty);
-  if (sumTotalEl) sumTotalEl.textContent = formatRupiah(order.total);
+  if (sumZoneEl) sumZoneEl.textContent = order.zoneName;
+  if (sumUnitEl) sumUnitEl.textContent = formatRupiah(order.unitPrice);
+  if (sumTotalEl) sumTotalEl.textContent = `${formatRupiah(order.total)} (${order.qty}x)`;
 }
 
 function renderBilling() {
   const { zones, packages } = getResolvedBillingData();
-  const currentZone = zones.find(z => z.id === Number(warnetStore.selectedZoneId)) || zones[0] || warnetStore.zones[0];
-  const zonesEl = document.getElementById("billing-zones");
-  if (zonesEl) {
-    if (zones.length === 0) {
-      zonesEl.innerHTML = `<div class="card"><div class="muted">${EMPTY_DATA_TEXT}</div></div>`;
-    } else {
-      zonesEl.innerHTML = zones.map(z => `
-        <div class="card selectable ${z.id === Number(warnetStore.selectedZoneId) ? "selected" : ""}" data-select-zone="${z.id}">
-          <div style="font-weight:bold;">${z.name}</div>
-          <div style="color:#22d3ee; font-weight:bold; margin-top:6px;">${formatRupiah(z.ratePerHour)} / jam</div>
-          <div class="muted mt-12">${z.cpu}</div>
-        </div>
-      `).join("");
-    }
-  }
   const pkgsEl = document.getElementById("billing-packages");
+
   if (pkgsEl) {
     const activePkgs = packages.filter(p => p.active);
     if (activePkgs.length === 0) {
       pkgsEl.innerHTML = `<div class="card"><div class="muted">${EMPTY_DATA_TEXT}</div></div>`;
     } else {
       pkgsEl.innerHTML = activePkgs.map(p => {
-        const isSelected = !warnetStore.useCustomHours && p.id === Number(warnetStore.selectedPackageId);
-        const pkgPrice = resolvePackagePrice(p, currentZone);
+        const isSelected = p.id === Number(warnetStore.selectedPackageId);
+        const matchedZone = zones.find(z => Number(z.id) === Number(p.zoneId)) || null;
+        const zoneBadge = !isEmptyPlaceholder(matchedZone?.name)
+          ? matchedZone.name
+          : (!isEmptyPlaceholder(p.zoneName) ? p.zoneName : "");
+        const pkgPrice = resolvePackagePrice(p, matchedZone);
         const priceLabel = pkgPrice !== null ? formatRupiah(pkgPrice) : EMPTY_DATA_TEXT;
+
         return `
           <div class="card selectable ${isSelected ? "selected" : ""}" data-select-pkg="${p.id}">
+            ${zoneBadge ? `<span class="badge badge-blue" style="margin-bottom:8px; display:inline-block;">${zoneBadge}</span>` : ""}
             <div style="font-weight:bold;">${p.name}</div>
             <div class="muted mt-12">${p.hours !== null && p.hours !== undefined ? `${p.hours} Jam` : EMPTY_DATA_TEXT}</div>
             <div style="color:#34d399; font-weight:bold; margin-top:8px;">${priceLabel}</div>
@@ -1170,23 +1125,14 @@ function renderBilling() {
       }).join("");
     }
   }
-  const customHoursEl = document.getElementById("custom-hours");
-  if (customHoursEl) customHoursEl.textContent = `${warnetStore.customHours} Jam`;
 
   const qtyInput = document.getElementById("billing-qty-input");
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(getBillingQuantity());
   }
 
-  document.querySelectorAll("[data-select-zone]").forEach(el => {
-    el.addEventListener("click", () => {
-      warnetStore.selectedZoneId = Number(el.dataset.selectZone);
-      renderBilling();
-    });
-  });
   document.querySelectorAll("[data-select-pkg]").forEach(el => {
     el.addEventListener("click", () => {
-      warnetStore.useCustomHours = false;
       warnetStore.selectedPackageId = Number(el.dataset.selectPkg);
       renderBilling();
     });

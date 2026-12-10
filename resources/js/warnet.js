@@ -5,6 +5,7 @@ const warnetStore = {
   selectedPackageId: 2,
   customHours: 3,
   useCustomHours: false,
+  quantity: 1,
   zones: [
     { id: 1, name: "Commoner", ratePerHour: 7000, cpu: "Core i5-12400F", gpu: "RTX 3060", ram: "16GB DDR4", monitor: "144Hz FHD" },
     { id: 2, name: "Noble", ratePerHour: 12000, cpu: "Core i7-13700F", gpu: "RTX 4070", ram: "32GB DDR5", monitor: "240Hz FHD" },
@@ -58,7 +59,6 @@ function showFlashMessage(message, type = "success") {
     container.style.maxWidth = "380px";
     document.body.appendChild(container);
   }
-
   const alertEl = document.createElement("div");
   alertEl.className = `alert alert-${type}`;
   alertEl.setAttribute("role", "alert");
@@ -69,9 +69,7 @@ function showFlashMessage(message, type = "success") {
   alertEl.style.backgroundColor = type === "error" || type === "danger" ? "#dc2626" : "#059669";
   alertEl.style.color = "#ffffff";
   alertEl.textContent = message;
-
   container.appendChild(alertEl);
-
   setTimeout(() => {
     alertEl.style.opacity = "0";
     alertEl.style.transition = "opacity 0.25s ease";
@@ -193,11 +191,10 @@ function normalizeZones(rawZones, allowFallback = true) {
       ["name", "nama_zona", "nama", "zone_name", "zona.nama_zona", "zona.name"],
       null
     );
-    const cpuVal = pickFirstValue(z, ["cpu", "spesifikasi_cpu", "spec_cpu"], null);
+    const cpuVal = pickFirstValue(z, ["cpu", "spesifikasi_cpu", "spec_cpu", "deskripsi", "keterangan"], null);
     const gpuVal = pickFirstValue(z, ["gpu", "spesifikasi_gpu", "spec_gpu"], null);
     const ramVal = pickFirstValue(z, ["ram", "spesifikasi_ram", "spec_ram"], null);
     const monitorVal = pickFirstValue(z, ["monitor", "spesifikasi_monitor", "spec_monitor"], null);
-
     return {
       id: zoneId,
       name: rawName && String(rawName).trim() !== "" ? String(rawName).trim() : EMPTY_DATA_TEXT,
@@ -326,7 +323,6 @@ function normalizeBills(rawBills, allowFallback = true) {
     const pkgName = typeof pkgNameRaw === "object" && pkgNameRaw !== null
       ? (pkgNameRaw.nama_paket ?? pkgNameRaw.name ?? pkgNameRaw.nama ?? EMPTY_DATA_TEXT)
       : (pkgNameRaw && String(pkgNameRaw).trim() !== "" ? String(pkgNameRaw).trim() : EMPTY_DATA_TEXT);
-
     const rawHours = pickFirstValue(p, [
       "hours",
       "durasi_jam",
@@ -340,7 +336,6 @@ function normalizeBills(rawBills, allowFallback = true) {
     const parsedHours = rawHours !== null && String(rawHours).trim() !== ""
       ? parseNumberSafe(rawHours, null)
       : null;
-
     const parsedPrice = extractPriceFromBill(p, null);
     const activeRaw = pickFirstValue(p, ["active", "is_active", "aktif", "status_aktif", "status"], null);
     const isActive = activeRaw === null
@@ -348,7 +343,6 @@ function normalizeBills(rawBills, allowFallback = true) {
       : (typeof activeRaw === "string"
         ? !["0", "false", "nonaktif", "inactive", "tidak aktif"].includes(activeRaw.toLowerCase())
         : Boolean(activeRaw));
-
     const zoneIdRaw = pickFirstValue(
       p,
       ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id", "paket.id_zona"],
@@ -361,7 +355,6 @@ function normalizeBills(rawBills, allowFallback = true) {
         ""
       )
     );
-
     return {
       id: parseNumberSafe(pickFirstValue(p, ["id", "id_paket", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1),
       zoneId: zoneIdRaw !== null ? parseNumberSafe(zoneIdRaw, null) : null,
@@ -392,7 +385,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
   const accounts = Array.isArray(rawAccounts) && rawAccounts.length > 0
     ? normalizeAccounts(rawAccounts)
     : [];
-
   return rawTx.map(t => {
     const rawAccountId = pickFirstValue(
       t,
@@ -424,7 +416,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
           return keys.includes(String(rawAccountId).trim().toLowerCase());
         })
       : null;
-
     let memberVal = EMPTY_DATA_TEXT;
     const usernameCandidates = [
       t.username,
@@ -440,7 +431,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
       matchedAccount?.username,
       t.member
     ];
-
     for (const cand of usernameCandidates) {
       if (cand !== null && cand !== undefined && typeof cand !== "object") {
         const text = String(cand).trim();
@@ -456,7 +446,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
         }
       }
     }
-
     const timeVal = extractTextFromCandidate(
       pickFirstValue(t, [
         "time",
@@ -469,7 +458,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
         "updated_at"
       ], EMPTY_DATA_TEXT)
     ) || EMPTY_DATA_TEXT;
-
     const directLabel = extractTextFromCandidate(
       pickFirstValue(t, [
         "label",
@@ -486,7 +474,6 @@ function normalizeTransactions(rawTx, allowFallback = false) {
         "item"
       ], "")
     );
-
     const amountVal = pickFirstValue(t, [
       "amount",
       "saldo",
@@ -500,7 +487,7 @@ function normalizeTransactions(rawTx, allowFallback = false) {
     const parsedAmount = amountVal !== null && String(amountVal).trim() !== ""
       ? parseNumberSafe(amountVal, null)
       : null;
-
+    const qtyTx = parseNumberSafe(pickFirstValue(t, ["qty", "quantity", "jumlah", "kuantitas"], 1), 1);
     let builtLabel = directLabel;
     if (!builtLabel || isEmptyPlaceholder(builtLabel)) {
       const matchedPkgId = parseNumberSafe(
@@ -569,27 +556,25 @@ function normalizeTransactions(rawTx, allowFallback = false) {
           "paket_billing.durasi_menit"
         ], "")
       );
-
       let durText = "";
       if (durasiJam !== "") {
         durText = durasiJam.toLowerCase().includes("jam") ? ` (${durasiJam})` : ` (${durasiJam} Jam)`;
       } else if (durasiMenit !== "") {
         durText = durasiMenit.toLowerCase().includes("menit") ? ` (${durasiMenit})` : ` (${durasiMenit} Menit)`;
       }
-
+      const qtySuffix = qtyTx > 1 ? ` x${qtyTx}` : "";
       if (zoneName && pkgName) {
-        builtLabel = `${zoneName} - ${pkgName}${durText}`;
+        builtLabel = `${zoneName} - ${pkgName}${durText}${qtySuffix}`;
       } else if (pkgName) {
-        builtLabel = `${pkgName}${durText}`;
+        builtLabel = `${pkgName}${durText}${qtySuffix}`;
       } else if (zoneName) {
-        builtLabel = `${zoneName}${durText}`;
+        builtLabel = `${zoneName}${durText}${qtySuffix}`;
       } else if (durText) {
-        builtLabel = durText.replace(/^\s*\(|\)\s*$/g, "");
+        builtLabel = `${durText.replace(/^\s*\(|\)\s*$/g, "")}${qtySuffix}`;
       } else {
         builtLabel = EMPTY_DATA_TEXT;
       }
     }
-
     const methodVal = extractTextFromCandidate(
       pickFirstValue(t, [
         "method",
@@ -599,9 +584,7 @@ function normalizeTransactions(rawTx, allowFallback = false) {
         "channel_pembayaran"
       ], EMPTY_DATA_TEXT)
     ) || EMPTY_DATA_TEXT;
-
     const rawTxId = String(pickFirstValue(t, ["id", "id_transaksi", "kode_transaksi", "no_transaksi", "transaction_id"], EMPTY_DATA_TEXT)).trim();
-
     return {
       id: isEmptyPlaceholder(rawTxId) ? EMPTY_DATA_TEXT : rawTxId,
       member: isEmptyPlaceholder(memberVal) ? EMPTY_DATA_TEXT : String(memberVal),
@@ -643,7 +626,6 @@ function getResolvedBillingData() {
   const billingRoot = document.getElementById("billing-page-root");
   const rootEl = adminRoot || billingRoot;
   const isAdmin = Boolean(adminRoot);
-
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null), !isAdmin);
   const packages = normalizeBills(
     parseJsonAttr(rootEl, "bills", null) ?? parseJsonAttr(rootEl, "packages", null),
@@ -713,7 +695,6 @@ function getActiveMember() {
 function extractQuotaFromBilling(billingData) {
   const result = { 1: null, 2: null, 3: null };
   if (!billingData) return result;
-
   if (Array.isArray(billingData)) {
     billingData.forEach(item => {
       if (!item) return;
@@ -730,7 +711,6 @@ function extractQuotaFromBilling(billingData) {
     });
     return result;
   }
-
   if (typeof billingData === "object") {
     const readZone = (...keys) => {
       for (const k of keys) {
@@ -746,7 +726,6 @@ function extractQuotaFromBilling(billingData) {
       3: readZone("royalty", "sisa_royalty", "quota_royalty", 3)
     };
   }
-
   return result;
 }
 
@@ -787,7 +766,6 @@ function getResolvedProfileMember() {
       quota: extractQuotaFromBilling(backendBilling)
     };
   }
-
   const fallbackMember = getActiveMember();
   if (!fallbackMember) return null;
   return {
@@ -824,26 +802,21 @@ function closeModal() {
 document.addEventListener("submit", function(event) {
   const form = event.target.closest("form");
   if (!form) return;
-
   const methodInput = form.querySelector('input[name="_method"]');
   const isDeleteForm =
     form.hasAttribute("data-confirm") ||
     (methodInput && String(methodInput.value).toUpperCase() === "DELETE");
-
   if (isDeleteForm) {
     const msg =
       form.getAttribute("data-confirm") ||
       "Yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.";
-
     if (!window.confirm(msg)) {
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
     }
   }
-
   if (event.defaultPrevented) return;
-
   const flashMsg = form.getAttribute("data-flash");
   const isModalForm = form.id === "modal-form";
   if (!isModalForm && form.getAttribute("action")) {
@@ -856,14 +829,11 @@ document.addEventListener("click", function(event) {
     'button[data-confirm], a[data-confirm], [data-action="delete"]'
   );
   if (!trigger || trigger.closest("form")) return;
-
   const inlineClick = String(trigger.getAttribute("onclick") || "");
   if (inlineClick.includes("deletePackage(")) return;
-
   const msg =
     trigger.getAttribute("data-confirm") ||
     "Yakin ingin menghapus baris ini? Tindakan ini tidak dapat dibatalkan.";
-
   if (!window.confirm(msg)) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -913,7 +883,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
   if (document.getElementById("denah-grid")) initDenahPage();
-  if (document.getElementById("billing-zones")) initBillingPage();
+  if (document.getElementById("billing-packages")) initBillingPage();
   if (document.getElementById("quota-commoner")) initProfilePage();
   if (document.getElementById("admin-pc-body")) initAdminPcPage();
   if (document.getElementById("admin-account-body")) initAdminAccountPage();
@@ -934,7 +904,6 @@ function initDenahPage() {
       renderDenah();
     });
   });
-
   const onlyAvail = document.getElementById("only-available-check");
   if (onlyAvail) {
     onlyAvail.addEventListener("change", e => {
@@ -942,7 +911,6 @@ function initDenahPage() {
       renderDenah();
     });
   }
-
   renderDenah();
 }
 
@@ -951,7 +919,6 @@ function renderDenah() {
   const availCount = pcs.filter(p => String(p.status).toLowerCase() === "tersedia").length;
   const usedCount = pcs.filter(p => ["digunakan", "terkunci"].includes(String(p.status).toLowerCase())).length;
   const maintCount = pcs.filter(p => String(p.status).toLowerCase() === "maintenance").length;
-
   const summaryEl = document.getElementById("denah-summary");
   if (summaryEl) {
     summaryEl.innerHTML = `
@@ -960,14 +927,12 @@ function renderDenah() {
       <span class="badge badge-red">${maintCount} Maintenance</span>
     `;
   }
-
   const filtered = pcs.filter(pc => {
     const zone = getZoneById(pc.zoneId);
     const matchZone = warnetStore.zoneFilter === "ALL" || zone.name === warnetStore.zoneFilter;
     const matchAvail = !warnetStore.onlyAvailable || String(pc.status).toLowerCase() === "tersedia";
     return matchZone && matchAvail;
   });
-
   const gridEl = document.getElementById("denah-grid");
   if (gridEl) {
     if (filtered.length === 0) {
@@ -1004,21 +969,13 @@ function resolvePackagePrice(pkg, zone) {
   return null;
 }
 
+function getBillingQuantity() {
+  const qty = parseInt(warnetStore.quantity || 1, 10);
+  return Number.isFinite(qty) && qty >= 1 ? qty : 1;
+}
+
 function getOrderDetails() {
   const { zones, packages } = getResolvedBillingData();
-  const zone = zones.find(z => z.id === Number(warnetStore.selectedZoneId)) || zones[0] || warnetStore.zones[0];
-  if (warnetStore.useCustomHours) {
-    const hours = Math.max(1, parseNumberSafe(warnetStore.customHours, 1));
-    const rate = parseNumberSafe(zone?.ratePerHour, 0);
-    return {
-      zone,
-      pkg: null,
-      label: `${zone.name} - Top-up (${hours} Jam)`,
-      total: rate * hours,
-      minutes: hours * 60
-    };
-  }
-
   const activePkgs = packages.filter(p => p.active);
   const pkg =
     activePkgs.find(p => p.id === Number(warnetStore.selectedPackageId)) ||
@@ -1026,28 +983,34 @@ function getOrderDetails() {
     packages[0] ||
     warnetStore.packages[0];
 
+  const matchedZone =
+    zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
+    warnetStore.zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
+    null;
+
+  const zoneName = !isEmptyPlaceholder(matchedZone?.name)
+    ? matchedZone.name
+    : (!isEmptyPlaceholder(pkg?.zoneName) ? pkg.zoneName : EMPTY_DATA_TEXT);
+
+  const qty = getBillingQuantity();
   const pkgHours = Math.max(1, parseNumberSafe(pkg?.hours, 1));
-  const pkgTotal = resolvePackagePrice(pkg, zone) ?? 0;
+  const unitPrice = resolvePackagePrice(pkg, matchedZone) ?? 0;
 
   return {
-    zone,
+    zoneId: matchedZone?.id ?? pkg?.zoneId ?? "",
+    zoneName,
     pkg,
-    label: `${zone.name} - ${pkg.name} (${pkgHours} Jam)`,
-    total: pkgTotal,
-    minutes: pkgHours * 60
+    qty,
+    unitPrice,
+    label: pkg ? `${pkg.name} (${pkgHours} Jam)` : EMPTY_DATA_TEXT,
+    total: unitPrice * qty,
+    minutes: pkgHours * 60 * qty
   };
 }
 
 function initBillingPage() {
   const rootEl = document.getElementById("billing-page-root");
-  const { zones, packages } = getResolvedBillingData();
-
-  const initialZoneId = parseNumberSafe(rootEl?.dataset?.selectedZone, NaN);
-  if (Number.isFinite(initialZoneId) && zones.some(z => z.id === initialZoneId)) {
-    warnetStore.selectedZoneId = initialZoneId;
-  } else if (zones.length > 0 && !zones.some(z => z.id === Number(warnetStore.selectedZoneId))) {
-    warnetStore.selectedZoneId = zones[0].id;
-  }
+  const { packages } = getResolvedBillingData();
 
   const activePkgs = packages.filter(p => p.active);
   const initialPkgId = parseNumberSafe(rootEl?.dataset?.selectedPackage, NaN);
@@ -1057,27 +1020,39 @@ function initBillingPage() {
     warnetStore.selectedPackageId = activePkgs[0].id;
   }
 
-  const minusBtn = document.getElementById("custom-minus");
-  const plusBtn = document.getElementById("custom-plus");
-  const useCustomBtn = document.getElementById("use-custom-btn");
+  const qtyInput = document.getElementById("billing-qty-input");
+  const initialQty = parseInt(qtyInput?.value || rootEl?.dataset?.qty || warnetStore.quantity || 1, 10);
+  warnetStore.quantity = Number.isFinite(initialQty) && initialQty >= 1 ? initialQty : 1;
+
+  const qtyMinusBtn = document.getElementById("qty-minus");
+  const qtyPlusBtn = document.getElementById("qty-plus");
   const payBtn = document.getElementById("pay-billing-btn");
   const billingForm = payBtn ? payBtn.closest("form") : null;
 
-  if (minusBtn) {
-    minusBtn.addEventListener("click", () => {
-      if (warnetStore.customHours > 1) warnetStore.customHours -= 1;
+  if (qtyMinusBtn) {
+    qtyMinusBtn.addEventListener("click", () => {
+      if (getBillingQuantity() > 1) {
+        warnetStore.quantity = getBillingQuantity() - 1;
+        renderBilling();
+      }
+    });
+  }
+  if (qtyPlusBtn) {
+    qtyPlusBtn.addEventListener("click", () => {
+      warnetStore.quantity = getBillingQuantity() + 1;
       renderBilling();
     });
   }
-  if (plusBtn) {
-    plusBtn.addEventListener("click", () => {
-      warnetStore.customHours += 1;
-      renderBilling();
+  if (qtyInput) {
+    qtyInput.addEventListener("input", e => {
+      const val = parseInt(e.target.value, 10);
+      warnetStore.quantity = Number.isFinite(val) && val >= 1 ? val : 1;
+      syncBillingHiddenInputs();
+      updateBillingSummaryText();
     });
-  }
-  if (useCustomBtn) {
-    useCustomBtn.addEventListener("click", () => {
-      warnetStore.useCustomHours = true;
+    qtyInput.addEventListener("change", e => {
+      const val = parseInt(e.target.value, 10);
+      warnetStore.quantity = Number.isFinite(val) && val >= 1 ? val : 1;
       renderBilling();
     });
   }
@@ -1090,7 +1065,6 @@ function initBillingPage() {
       }
     });
   }
-
   renderBilling();
 }
 
@@ -1098,48 +1072,51 @@ function syncBillingHiddenInputs() {
   const order = getOrderDetails();
   const zoneInput = document.getElementById("billing-zone-id");
   const pkgInput = document.getElementById("billing-package-id");
-  const hoursInput = document.getElementById("billing-custom-hours");
-  const useCustomInput = document.getElementById("billing-use-custom");
+  const qtyHiddenInput = document.getElementById("billing-qty-hidden");
+  const quantityHiddenInput = document.getElementById("billing-quantity-hidden");
   const totalInput = document.getElementById("billing-total-price");
 
-  if (zoneInput) zoneInput.value = order.zone.id;
-  if (pkgInput) pkgInput.value = warnetStore.useCustomHours || !order.pkg ? "" : order.pkg.id;
-  if (hoursInput) hoursInput.value = warnetStore.useCustomHours ? warnetStore.customHours : (order.pkg?.hours || 1);
-  if (useCustomInput) useCustomInput.value = warnetStore.useCustomHours ? "1" : "0";
+  if (zoneInput) zoneInput.value = order.zoneId;
+  if (pkgInput) pkgInput.value = order.pkg ? order.pkg.id : "";
+  if (qtyHiddenInput) qtyHiddenInput.value = order.qty;
+  if (quantityHiddenInput) quantityHiddenInput.value = order.qty;
   if (totalInput) totalInput.value = order.total;
+}
+
+function updateBillingSummaryText() {
+  const order = getOrderDetails();
+  const sumZoneEl = document.getElementById("summary-zone");
+  const sumPkgEl = document.getElementById("summary-package");
+  const sumUnitEl = document.getElementById("summary-unit-price");
+  const sumTotalEl = document.getElementById("summary-total");
+
+  if (sumPkgEl) sumPkgEl.textContent = order.label;
+  if (sumZoneEl) sumZoneEl.textContent = order.zoneName;
+  if (sumUnitEl) sumUnitEl.textContent = formatRupiah(order.unitPrice);
+  if (sumTotalEl) sumTotalEl.textContent = `${formatRupiah(order.total)} (${order.qty}x)`;
 }
 
 function renderBilling() {
   const { zones, packages } = getResolvedBillingData();
-  const currentZone = zones.find(z => z.id === Number(warnetStore.selectedZoneId)) || zones[0] || warnetStore.zones[0];
-
-  const zonesEl = document.getElementById("billing-zones");
-  if (zonesEl) {
-    if (zones.length === 0) {
-      zonesEl.innerHTML = `<div class="card"><div class="muted">${EMPTY_DATA_TEXT}</div></div>`;
-    } else {
-      zonesEl.innerHTML = zones.map(z => `
-        <div class="card selectable ${z.id === Number(warnetStore.selectedZoneId) ? "selected" : ""}" data-select-zone="${z.id}">
-          <div style="font-weight:bold;">${z.name}</div>
-          <div style="color:#22d3ee; font-weight:bold; margin-top:6px;">${formatRupiah(z.ratePerHour)} / jam</div>
-          <div class="muted mt-12">${z.cpu}</div>
-        </div>
-      `).join("");
-    }
-  }
-
   const pkgsEl = document.getElementById("billing-packages");
+
   if (pkgsEl) {
     const activePkgs = packages.filter(p => p.active);
     if (activePkgs.length === 0) {
       pkgsEl.innerHTML = `<div class="card"><div class="muted">${EMPTY_DATA_TEXT}</div></div>`;
     } else {
       pkgsEl.innerHTML = activePkgs.map(p => {
-        const isSelected = !warnetStore.useCustomHours && p.id === Number(warnetStore.selectedPackageId);
-        const pkgPrice = resolvePackagePrice(p, currentZone);
+        const isSelected = p.id === Number(warnetStore.selectedPackageId);
+        const matchedZone = zones.find(z => Number(z.id) === Number(p.zoneId)) || null;
+        const zoneBadge = !isEmptyPlaceholder(matchedZone?.name)
+          ? matchedZone.name
+          : (!isEmptyPlaceholder(p.zoneName) ? p.zoneName : "");
+        const pkgPrice = resolvePackagePrice(p, matchedZone);
         const priceLabel = pkgPrice !== null ? formatRupiah(pkgPrice) : EMPTY_DATA_TEXT;
+
         return `
           <div class="card selectable ${isSelected ? "selected" : ""}" data-select-pkg="${p.id}">
+            ${zoneBadge ? `<span class="badge badge-blue" style="margin-bottom:8px; display:inline-block;">${zoneBadge}</span>` : ""}
             <div style="font-weight:bold;">${p.name}</div>
             <div class="muted mt-12">${p.hours !== null && p.hours !== undefined ? `${p.hours} Jam` : EMPTY_DATA_TEXT}</div>
             <div style="color:#34d399; font-weight:bold; margin-top:8px;">${priceLabel}</div>
@@ -1149,31 +1126,19 @@ function renderBilling() {
     }
   }
 
-  const customHoursEl = document.getElementById("custom-hours");
-  if (customHoursEl) customHoursEl.textContent = `${warnetStore.customHours} Jam`;
-
-  document.querySelectorAll("[data-select-zone]").forEach(el => {
-    el.addEventListener("click", () => {
-      warnetStore.selectedZoneId = Number(el.dataset.selectZone);
-      renderBilling();
-    });
-  });
+  const qtyInput = document.getElementById("billing-qty-input");
+  if (qtyInput && document.activeElement !== qtyInput) {
+    qtyInput.value = String(getBillingQuantity());
+  }
 
   document.querySelectorAll("[data-select-pkg]").forEach(el => {
     el.addEventListener("click", () => {
-      warnetStore.useCustomHours = false;
       warnetStore.selectedPackageId = Number(el.dataset.selectPkg);
       renderBilling();
     });
   });
 
-  const order = getOrderDetails();
-  const sumZoneEl = document.getElementById("summary-zone");
-  const sumPkgEl = document.getElementById("summary-package");
-  const sumTotalEl = document.getElementById("summary-total");
-  if (sumZoneEl) sumZoneEl.textContent = order.zone.name;
-  if (sumPkgEl) sumPkgEl.textContent = order.label;
-  if (sumTotalEl) sumTotalEl.textContent = formatRupiah(order.total);
+  updateBillingSummaryText();
   syncBillingHiddenInputs();
 }
 
@@ -1202,7 +1167,6 @@ function renderProfile() {
   const activePcObj = member.activePc
     ? pcs.find(p => p.id === member.activePc)
     : null;
-
   const profileNameEl = document.getElementById("profile-name");
   const profileMetaEl = document.getElementById("profile-meta");
   const quotaCommonerEl = document.getElementById("quota-commoner");
@@ -1210,13 +1174,11 @@ function renderProfile() {
   const quotaRoyaltyEl = document.getElementById("quota-royalty");
   const activeSessionEl = document.getElementById("active-session-text");
   const historyBodyEl = document.getElementById("user-history-body");
-
   if (profileNameEl) profileNameEl.textContent = member.name;
   if (profileMetaEl) profileMetaEl.textContent = `@${member.username} • ID: ${member.id} • ${member.phone}`;
   if (quotaCommonerEl) quotaCommonerEl.textContent = formatMinutes(member.quota[1]);
   if (quotaNobleEl) quotaNobleEl.textContent = formatMinutes(member.quota[2]);
   if (quotaRoyaltyEl) quotaRoyaltyEl.textContent = formatMinutes(member.quota[3]);
-
   if (activeSessionEl) {
     if (!member.activePc) {
       activeSessionEl.textContent = EMPTY_PROFILE_BILLING_TEXT;
@@ -1226,13 +1188,11 @@ function renderProfile() {
       activeSessionEl.textContent = `Sedang terhubung di unit ${member.activePc}`;
     }
   }
-
   if (historyBodyEl) {
     const allTx = getResolvedProfileTransactions();
     const isFromProfileBackend = allTx.length > 0 && allTx[0]._fromProfileBackend;
     const targetUsername = String(member.username || "").trim().toLowerCase();
     const targetId = String(member.id ?? "").trim().toLowerCase();
-
     const userTx = isFromProfileBackend
       ? allTx
       : allTx.filter(t => {
@@ -1254,7 +1214,6 @@ function renderProfile() {
           const matchId = targetId && !isEmptyPlaceholder(targetId) && candidates.includes(targetId);
           return matchUser || matchId;
         });
-
     if (userTx.length === 0) {
       historyBodyEl.innerHTML = `<tr><td colspan="5" class="muted">${EMPTY_DATA_TEXT}</td></tr>`;
     } else {
@@ -1287,7 +1246,6 @@ function renderAdminPcStatsOnly() {
   const used = pcs.filter(p => ["digunakan", "terkunci", "o", "occupied"].includes(String(p.status).toLowerCase())).length;
   const avail = pcs.filter(p => ["tersedia", "a", "available"].includes(String(p.status).toLowerCase())).length;
   const maint = pcs.filter(p => ["maintenance", "maintenace", "m"].includes(String(p.status).toLowerCase())).length;
-
   statsEl.innerHTML = `
     <div class="card"><div class="muted">Total PC</div><div class="stat-val">${total} Unit</div></div>
     <div class="card"><div class="muted">Sedang Digunakan</div><div class="stat-val">${used} Unit</div></div>
@@ -1358,7 +1316,6 @@ window.openAddPackageModal = function() {
   const zoneOptionsHtml = zones.length > 0
     ? zones.map(z => `<option value="${z.id}">${!isEmptyPlaceholder(z.name) ? z.name : `Zona ${z.id}`}</option>`).join("")
     : `<option value="1">Commoner</option>`;
-
   openModal("Tambah Paket Billing", `
     <div class="form-group">
       <label>Nama Paket</label>
@@ -1388,18 +1345,15 @@ window.openAddPackageModal = function() {
     const attrKey = rootEl?.dataset?.bills !== undefined ? "bills" : "packages";
     const currentList = parseJsonAttr(rootEl, attrKey, []);
     const arr = Array.isArray(currentList) ? [...currentList] : [];
-
     const nameVal = String(fd.get("nama_paket") || "").trim() || EMPTY_DATA_TEXT;
     const zoneIdVal = parseNumberSafe(fd.get("id_zona"), 1);
     const hoursVal = Math.max(1, parseNumberSafe(fd.get("durasi_jam"), 1));
     const priceVal = Math.max(0, parseNumberSafe(fd.get("harga"), 0));
     const isActiveVal = String(fd.get("status") ?? "1") === "1";
-
     const nextId = arr.reduce((maxId, item, idx) => {
       const itemId = parseNumberSafe(pickFirstValue(item, ["id", "id_paket", "id_bill"], idx + 1), idx + 1);
       return Math.max(maxId, itemId);
     }, 0) + 1;
-
     arr.push({
       id: nextId,
       id_paket: nextId,
@@ -1413,11 +1367,9 @@ window.openAddPackageModal = function() {
       price: priceVal,
       active: isActiveVal
     });
-
     if (rootEl) {
       rootEl.dataset[attrKey] = JSON.stringify(arr);
     }
-
     showFlashMessage(`Paket "${nameVal}" berhasil ditambahkan.`, "success");
     renderAdminBilling();
   });
@@ -1467,7 +1419,6 @@ window.deletePackage = function(pkgId) {
 
 function renderAdminBilling() {
   const { zones, packages, transactions } = getResolvedBillingData();
-
   const zoneCardsEl = document.getElementById("admin-zone-cards");
   if (zoneCardsEl) {
     if (zones.length === 0) {
@@ -1496,7 +1447,6 @@ function renderAdminBilling() {
       }).join("");
     }
   }
-
   const pkgBodyEl = document.getElementById("admin-package-body");
   if (pkgBodyEl) {
     if (packages.length === 0) {
@@ -1515,7 +1465,6 @@ function renderAdminBilling() {
         const priceText = pkgPrice !== null ? formatRupiah(pkgPrice) : EMPTY_DATA_TEXT;
         const statusText = p.active === null || p.active === undefined ? EMPTY_DATA_TEXT : (p.active ? "Aktif" : "Nonaktif");
         const confirmLabel = pkgName !== EMPTY_DATA_TEXT ? pkgName : "paket ini";
-
         return `
           <tr>
             <td>${pkgName}</td>
@@ -1537,7 +1486,6 @@ function renderAdminBilling() {
       }).join("");
     }
   }
-
   const txBodyEl = document.getElementById("admin-tx-body");
   if (txBodyEl) {
     if (!Array.isArray(transactions) || transactions.length === 0) {

@@ -34,6 +34,12 @@ class Zona extends Model
         return $this->hasMany(SaldoWaktu::class, 'id_zona', 'id_zona');
     }
 
+    public function saldoAkun()
+    {
+        return $this->belongsToMany(Akun::class, 'saldo_waktu', 'id_zona', 'id_akun')
+            ->withPivot('sisa_waktu_menit');
+    }
+
     public function detailTransaksi()
     {
         return $this->hasMany(DetailTransaksi::class, 'id_zona', 'id_zona');

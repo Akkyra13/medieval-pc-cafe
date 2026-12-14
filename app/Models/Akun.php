@@ -34,6 +34,12 @@ class Akun extends Authenticatable
         return $this->hasMany(SaldoWaktu::class, 'id_akun', 'id_akun');
     }
 
+    public function saldoZona()
+    {
+        return $this->belongsToMany(Zona::class, 'saldo_waktu', 'id_akun', 'id_zona')
+            ->withPivot('sisa_waktu_menit');
+    }
+
     public function transaksiPelanggan()
     {
         return $this->hasMany(Transaksi::class, 'id_akun_pelanggan', 'id_akun');

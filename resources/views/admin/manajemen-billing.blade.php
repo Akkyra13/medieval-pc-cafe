@@ -28,6 +28,23 @@ $accountsList = $user ?? ($users ?? ($accounts ?? ($akunPelanggan ?? collect()))
     <div id="admin-zone-cards" class="grid-3"></div>
 
     <div class="card mt-16">
+        <h3 style="margin-bottom:12px;">Data Eceran</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nama Eceran</th>
+                        <th>Zona</th>
+                        <th>Satuan / Durasi</th>
+                        <th>Harga</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-eceran-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mt-16">
         <h3 style="margin-bottom:12px;">Daftar Paket Billing</h3>
         <div class="table-wrap">
             <table>

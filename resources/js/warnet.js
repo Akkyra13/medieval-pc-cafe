@@ -28,9 +28,9 @@ const warnetStore = {
   accounts: [],
   transactions: []
 };
-
 const EMPTY_DATA_TEXT = "data tidak ditemukan";
 const EMPTY_PROFILE_BILLING_TEXT = "-";
+const DEFAULT_DELETE_CONFIRM_MSG = "Yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.";
 
 function isEmptyPlaceholder(val) {
   if (val === null || val === undefined) return true;
@@ -40,6 +40,35 @@ function isEmptyPlaceholder(val) {
     cleaned === "-" ||
     cleaned === "tidak ada data" ||
     cleaned === EMPTY_DATA_TEXT.toLowerCase()
+  );
+}
+
+function getDeleteConfirmMessage(el) {
+  if (!el) return DEFAULT_DELETE_CONFIRM_MSG;
+  const direct = el.getAttribute("data-confirm") || el.getAttribute("confirm");
+  if (direct && String(direct).trim() !== "") return String(direct).trim();
+  const parentForm = el.closest ? el.closest("form") : null;
+  if (parentForm) {
+    const formMsg = parentForm.getAttribute("data-confirm") || parentForm.getAttribute("confirm");
+    if (formMsg && String(formMsg).trim() !== "") return String(formMsg).trim();
+  }
+  return DEFAULT_DELETE_CONFIRM_MSG;
+}
+
+function hasDeleteConfirmAttr(el) {
+  if (!el) return false;
+  return el.hasAttribute("data-confirm") || el.hasAttribute("confirm");
+}
+
+function isTableDeleteElement(el) {
+  if (!el || !el.closest || !el.closest("table")) return false;
+  const label = (el.textContent || "").trim().toLowerCase();
+  return (
+    hasDeleteConfirmAttr(el) ||
+    label === "hapus" ||
+    label === "delete" ||
+    el.classList.contains("btn-danger") ||
+    el.dataset.action === "delete"
   );
 }
 
@@ -85,6 +114,16 @@ function formatRupiah(num) {
 }
 
 function formatMinutes(mins) {
+  const safe = Number(mins);
+  if (mins === null || mins === undefined || mins === "" || Number.isNaN(safe) || safe <= 0) {
+    return EMPTY_DATA_TEXT;
+  }
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${h}j ${String(m).padStart(2, "0")}m`;
+}
+
+function formatProfileQuotaMinutes(mins) {
   const safe = Number(mins);
   if (mins === null || mins === undefined || mins === "" || Number.isNaN(safe) || safe <= 0) {
     return EMPTY_PROFILE_BILLING_TEXT;
@@ -209,6 +248,26 @@ function normalizeZones(rawZones, allowFallback = true) {
 
 function normalizePcs(rawPcs) {
   if (!Array.isArray(rawPcs) || rawPcs.length === 0) return warnetStore.pcs;
+  const rootEl =
+    document.getElementById("denah-page-root") ||
+    document.getElementById("admin-pc-root");
+  const statusMapRaw = parseJsonAttr(rootEl, "status", null);
+  const defaultStatusMap = {
+    O: "Digunakan",
+    A: "Tersedia",
+    M: "Maintenance"
+  };
+  const statusLookup = {};
+  Object.entries(defaultStatusMap).forEach(([k, v]) => {
+    statusLookup[String(k).trim().toLowerCase()] = v;
+  });
+  if (statusMapRaw && typeof statusMapRaw === "object" && !Array.isArray(statusMapRaw)) {
+    Object.entries(statusMapRaw).forEach(([k, v]) => {
+      if (v !== null && v !== undefined && String(v).trim() !== "") {
+        statusLookup[String(k).trim().toLowerCase()] = String(v).trim();
+      }
+    });
+  }
   return rawPcs.map(pc => {
     const rawUser = pickFirstValue(pc, [
       "user_aktif",
@@ -232,10 +291,15 @@ function normalizePcs(rawPcs) {
     const resolvedUser = (typeof rawUser === "object" && rawUser !== null)
       ? (rawUser.username ?? rawUser.nama ?? rawUser.name ?? null)
       : rawUser;
+    const rawStatusText = extractTextFromCandidate(
+      pickFirstValue(pc, ["status", "status_pc", "status_unit", "kondisi", "nama_status"], EMPTY_DATA_TEXT)
+    ) || EMPTY_DATA_TEXT;
+    const mappedStatus = statusLookup[rawStatusText.toLowerCase()];
+    const statusText = mappedStatus || rawStatusText;
     return {
-      id: String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "nama_pc"], "PC")),
+      id: String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "nama_pc"], EMPTY_DATA_TEXT)),
       zoneId: parseNumberSafe(pickFirstValue(pc, ["zoneId", "id_zona", "zona_id", "zone_id"], 1), 1),
-      status: String(pickFirstValue(pc, ["status", "status_pc"], "Tersedia")),
+      status: statusText,
       user: resolvedUser && !isEmptyPlaceholder(resolvedUser) ? String(resolvedUser) : null
     };
   });
@@ -253,7 +317,7 @@ function normalizeAccounts(rawUsers) {
       username: String(pickFirstValue(u, ["username", "user_name"], EMPTY_DATA_TEXT)),
       name: String(pickFirstValue(u, ["name", "nama", "nama_lengkap"], EMPTY_DATA_TEXT)),
       phone: String(pickFirstValue(u, ["phone", "no_hp", "telepon", "no_telepon"], EMPTY_DATA_TEXT)),
-      status: String(pickFirstValue(u, ["status"], "Aktif")),
+      status: String(pickFirstValue(u, ["status"], EMPTY_DATA_TEXT)),
       quota: {
         1: parseNumberSafe(pickFirstValue(u, ["quota.1", "commoner", "sisa_commoner", "quota_commoner", "saldo_commoner"], 0), 0),
         2: parseNumberSafe(pickFirstValue(u, ["quota.2", "noble", "sisa_noble", "quota_noble", "saldo_noble"], 0), 0),
@@ -363,6 +427,95 @@ function normalizeBills(rawBills, allowFallback = true) {
       hours: parsedHours !== null && Number.isFinite(parsedHours) ? parsedHours : null,
       price: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
       active: isActive
+    };
+  });
+}
+
+function normalizeEceran(rawEceran) {
+  if (!Array.isArray(rawEceran) || rawEceran.length === 0) return [];
+  const rootEl =
+    document.getElementById("admin-billing-root") ||
+    document.getElementById("billing-page-root");
+  const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null), true);
+  return rawEceran.map((item, idx) => {
+    const nama = extractTextFromCandidate(
+      pickFirstValue(item, [
+        "nama_eceran",
+        "nama_item",
+        "nama_layanan",
+        "nama",
+        "name",
+        "judul",
+        "eceran.nama_eceran",
+        "eceran.nama",
+        "eceran.name"
+      ], EMPTY_DATA_TEXT)
+    ) || EMPTY_DATA_TEXT;
+    const zonaIdRaw = pickFirstValue(
+      item,
+      ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id"],
+      null
+    );
+    const matchedZone = zonaIdRaw !== null
+      ? zones.find(z => Number(z.id) === Number(parseNumberSafe(zonaIdRaw, NaN)))
+      : null;
+    const zonaRaw = extractTextFromCandidate(
+      pickFirstValue(item, [
+        "nama_zona",
+        "zona",
+        "zone",
+        "zona.nama_zona",
+        "zona.name",
+        "eceran.zona"
+      ], "")
+    );
+    const zona = !isEmptyPlaceholder(zonaRaw)
+      ? zonaRaw
+      : (!isEmptyPlaceholder(matchedZone?.name) ? matchedZone.name : EMPTY_DATA_TEXT);
+    const satuanRaw = extractTextFromCandidate(
+      pickFirstValue(item, [
+        "satuan",
+        "unit",
+        "durasi_satuan",
+        "durasi_jam",
+        "durasi",
+        "hours",
+        "jam"
+      ], "")
+    );
+    const menitRaw = extractTextFromCandidate(
+      pickFirstValue(item, ["durasi_menit", "menit", "minutes"], "")
+    );
+    let satuan = EMPTY_DATA_TEXT;
+    if (!isEmptyPlaceholder(satuanRaw)) {
+      satuan = /^\d+$/.test(satuanRaw) ? `${satuanRaw} Jam` : satuanRaw;
+    } else if (!isEmptyPlaceholder(menitRaw)) {
+      satuan = /^\d+$/.test(menitRaw) ? `${menitRaw} Menit` : menitRaw;
+    }
+    const hargaCandidate = pickFirstValue(item, [
+      "harga_eceran",
+      "harga_item",
+      "harga_satuan",
+      "harga_per_jam",
+      "tarif_eceran",
+      "tarif_per_jam",
+      "tarif",
+      "harga",
+      "price",
+      "nominal",
+      "biaya",
+      "eceran.harga",
+      "eceran.price"
+    ], null);
+    const hargaRaw = hargaCandidate !== null && String(hargaCandidate).trim() !== ""
+      ? parseNumberSafe(hargaCandidate, null)
+      : null;
+    return {
+      id: parseNumberSafe(pickFirstValue(item, ["id", "id_eceran", "id_item", "eceran_id"], idx + 1), idx + 1),
+      name: nama,
+      zoneName: zona,
+      unit: satuan,
+      price: hargaRaw
     };
   });
 }
@@ -631,8 +784,9 @@ function getResolvedBillingData() {
     parseJsonAttr(rootEl, "bills", null) ?? parseJsonAttr(rootEl, "packages", null),
     !isAdmin
   );
+  const eceran = normalizeEceran(parseJsonAttr(rootEl, "eceran", null));
   const transactions = normalizeTransactions(parseJsonAttr(rootEl, "transactions", null), false);
-  return { zones, packages, transactions };
+  return { zones, packages, eceran, transactions };
 }
 
 function getResolvedProfileTransactions() {
@@ -802,14 +956,15 @@ function closeModal() {
 document.addEventListener("submit", function(event) {
   const form = event.target.closest("form");
   if (!form) return;
+  const submitter = event.submitter || document.activeElement;
+  const isDeleteSubmitter = submitter && isTableDeleteElement(submitter);
   const methodInput = form.querySelector('input[name="_method"]');
   const isDeleteForm =
-    form.hasAttribute("data-confirm") ||
+    hasDeleteConfirmAttr(form) ||
+    isDeleteSubmitter ||
     (methodInput && String(methodInput.value).toUpperCase() === "DELETE");
   if (isDeleteForm) {
-    const msg =
-      form.getAttribute("data-confirm") ||
-      "Yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.";
+    const msg = isDeleteSubmitter ? getDeleteConfirmMessage(submitter) : getDeleteConfirmMessage(form);
     if (!window.confirm(msg)) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -822,39 +977,71 @@ document.addEventListener("submit", function(event) {
   if (!isModalForm && form.getAttribute("action")) {
     showFlashMessage(flashMsg || "Data formulir sedang dikirim...", "success");
   }
-});
+}, true);
 
 document.addEventListener("click", function(event) {
   const trigger = event.target.closest(
-    'button[data-confirm], a[data-confirm], [data-action="delete"]'
+    "button, a, [data-action='delete'], [data-confirm], [confirm]"
   );
-  if (!trigger || trigger.closest("form")) return;
+  if (!trigger) return;
+  const inTable = Boolean(trigger.closest("table"));
+  const hasConfirm = hasDeleteConfirmAttr(trigger);
+  const isTableDel = isTableDeleteElement(trigger);
+  if (!hasConfirm && !isTableDel) return;
+  const parentForm = trigger.closest("form");
+  if (parentForm && (trigger.tagName === "BUTTON" || trigger.tagName === "INPUT") && (!trigger.type || trigger.type.toLowerCase() === "submit")) {
+    return;
+  }
   const inlineClick = String(trigger.getAttribute("onclick") || "");
   if (inlineClick.includes("deletePackage(")) return;
-  const msg =
-    trigger.getAttribute("data-confirm") ||
-    "Yakin ingin menghapus baris ini? Tindakan ini tidak dapat dibatalkan.";
+  const msg = getDeleteConfirmMessage(trigger);
   if (!window.confirm(msg)) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
-});
+}, true);
+
+function ensureTableDeleteConfirms() {
+  document.querySelectorAll("table button, table a, table [role='button']").forEach(el => {
+    const label = (el.textContent || "").trim().toLowerCase();
+    const isDeleteBtn =
+      hasDeleteConfirmAttr(el) ||
+      label === "hapus" ||
+      label === "delete" ||
+      el.classList.contains("btn-danger") ||
+      el.dataset.action === "delete";
+    if (!isDeleteBtn) return;
+    const msg = getDeleteConfirmMessage(el);
+    if (!el.hasAttribute("data-confirm")) {
+      el.setAttribute("data-confirm", msg);
+    }
+    if (!el.hasAttribute("confirm")) {
+      el.setAttribute("confirm", msg);
+    }
+    const parentForm = el.closest("form");
+    if (parentForm) {
+      if (!parentForm.hasAttribute("data-confirm")) {
+        parentForm.setAttribute("data-confirm", msg);
+      }
+      if (!parentForm.hasAttribute("confirm")) {
+        parentForm.setAttribute("confirm", msg);
+      }
+    }
+  });
+}
 
 document.addEventListener("DOMContentLoaded", function() {
   const bladeFlashSuccess = document.querySelector("[data-flash-success]")?.getAttribute("data-flash-success");
   const bladeFlashError = document.querySelector("[data-flash-error]")?.getAttribute("data-flash-error");
   if (bladeFlashSuccess) showFlashMessage(bladeFlashSuccess, "success");
   if (bladeFlashError) showFlashMessage(bladeFlashError, "error");
-
   const cancelBtn = document.getElementById("modal-cancel");
   if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
-
   const sess = getCurrentSession();
   const sessInfo = document.getElementById("session-info");
   if (sessInfo) {
     sessInfo.textContent = sess.role === "admin" ? `Admin (${sess.username})` : `Member (${sess.username})`;
   }
-
   const logoutBtn = document.getElementById("logout-btn");
   const logoutForm = document.getElementById("logout-form");
   if (logoutBtn && logoutForm) {
@@ -865,7 +1052,6 @@ document.addEventListener("DOMContentLoaded", function() {
       logoutForm.submit();
     });
   }
-
   const loginForm = document.getElementById("login-form");
   if (loginForm) {
     loginForm.addEventListener("submit", function(e) {
@@ -881,13 +1067,13 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     });
   }
-
   if (document.getElementById("denah-grid")) initDenahPage();
   if (document.getElementById("billing-packages")) initBillingPage();
   if (document.getElementById("quota-commoner")) initProfilePage();
   if (document.getElementById("admin-pc-body")) initAdminPcPage();
   if (document.getElementById("admin-account-body")) initAdminAccountPage();
   if (document.getElementById("admin-zone-cards")) initAdminBillingPage();
+  ensureTableDeleteConfirms();
 });
 
 function initDenahPage() {
@@ -914,25 +1100,42 @@ function initDenahPage() {
   renderDenah();
 }
 
+function getStatusBadgeClass(statusText) {
+  const st = String(statusText || "").trim().toLowerCase();
+  if (st.includes("tersedia") || st.includes("kosong")) return "badge-green";
+  if (st.includes("digunakan") || st.includes("terpakai") || st.includes("aktif") || st.includes("terkunci")) return "badge-blue";
+  if (st.includes("maintenance") || st.includes("rusak") || st.includes("perbaikan")) return "badge-red";
+  return "badge-secondary";
+}
+
 function renderDenah() {
   const { pcs } = getResolvedDenahData();
-  const availCount = pcs.filter(p => String(p.status).toLowerCase() === "tersedia").length;
-  const usedCount = pcs.filter(p => ["digunakan", "terkunci"].includes(String(p.status).toLowerCase())).length;
-  const maintCount = pcs.filter(p => String(p.status).toLowerCase() === "maintenance").length;
-  const summaryEl = document.getElementById("denah-summary");
-  if (summaryEl) {
-    summaryEl.innerHTML = `
-      <span class="badge badge-green">${availCount} Tersedia</span>
-      <span class="badge badge-blue">${usedCount} Digunakan</span>
-      <span class="badge badge-red">${maintCount} Maintenance</span>
-    `;
-  }
   const filtered = pcs.filter(pc => {
     const zone = getZoneById(pc.zoneId);
     const matchZone = warnetStore.zoneFilter === "ALL" || zone.name === warnetStore.zoneFilter;
     const matchAvail = !warnetStore.onlyAvailable || String(pc.status).toLowerCase() === "tersedia";
     return matchZone && matchAvail;
   });
+  const totalCountEl = document.getElementById("denah-total-pc");
+  if (totalCountEl) {
+    const isFiltered = warnetStore.zoneFilter !== "ALL" || warnetStore.onlyAvailable;
+    totalCountEl.textContent = isFiltered
+      ? `${filtered.length} dari ${pcs.length} PC`
+      : `${pcs.length} PC`;
+  }
+  const statusGroups = {};
+  pcs.forEach(pc => {
+    const label = !isEmptyPlaceholder(pc.status) ? String(pc.status).trim() : EMPTY_DATA_TEXT;
+    statusGroups[label] = (statusGroups[label] || 0) + 1;
+  });
+  const summaryEl = document.getElementById("denah-summary");
+  if (summaryEl) {
+    const totalBadge = `<span class="badge badge-blue">Total: ${pcs.length} PC</span>`;
+    const perStatusBadges = Object.entries(statusGroups).map(([stLabel, count]) => {
+      return `<span class="badge ${getStatusBadgeClass(stLabel)}">${count} ${stLabel}</span>`;
+    });
+    summaryEl.innerHTML = [totalBadge, ...perStatusBadges].join(" ");
+  }
   const gridEl = document.getElementById("denah-grid");
   if (gridEl) {
     if (filtered.length === 0) {
@@ -940,19 +1143,15 @@ function renderDenah() {
     } else {
       gridEl.innerHTML = filtered.map(pc => {
         const zone = getZoneById(pc.zoneId);
-        const stLower = String(pc.status).toLowerCase();
-        const badgeClass = stLower === "tersedia"
-          ? "badge-green"
-          : ["digunakan", "terkunci"].includes(stLower)
-            ? "badge-blue"
-            : "badge-red";
+        const displayStatus = !isEmptyPlaceholder(pc.status) ? pc.status : EMPTY_DATA_TEXT;
+        const badgeClass = getStatusBadgeClass(displayStatus);
         return `
           <div class="pc-card">
             <div class="pc-top">
-              <span>${zone.name}</span>
-              <span class="badge ${badgeClass}">${pc.status}</span>
+              <span>${!isEmptyPlaceholder(zone?.name) ? zone.name : EMPTY_DATA_TEXT}</span>
+              <span class="badge ${badgeClass}">${displayStatus}</span>
             </div>
-            <div class="pc-code">${pc.id}</div>
+            <div class="pc-code">${!isEmptyPlaceholder(pc.id) ? pc.id : EMPTY_DATA_TEXT}</div>
             <div class="pc-spec">${zone.cpu} • ${zone.gpu}</div>
             <div class="pc-spec mt-12">${pc.user ? "User: " + pc.user : EMPTY_DATA_TEXT}</div>
           </div>
@@ -982,20 +1181,16 @@ function getOrderDetails() {
     activePkgs[0] ||
     packages[0] ||
     warnetStore.packages[0];
-
   const matchedZone =
     zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
     warnetStore.zones.find(z => Number(z.id) === Number(pkg?.zoneId)) ||
     null;
-
   const zoneName = !isEmptyPlaceholder(matchedZone?.name)
     ? matchedZone.name
     : (!isEmptyPlaceholder(pkg?.zoneName) ? pkg.zoneName : EMPTY_DATA_TEXT);
-
   const qty = getBillingQuantity();
   const pkgHours = Math.max(1, parseNumberSafe(pkg?.hours, 1));
   const unitPrice = resolvePackagePrice(pkg, matchedZone) ?? 0;
-
   return {
     zoneId: matchedZone?.id ?? pkg?.zoneId ?? "",
     zoneName,
@@ -1011,7 +1206,6 @@ function getOrderDetails() {
 function initBillingPage() {
   const rootEl = document.getElementById("billing-page-root");
   const { packages } = getResolvedBillingData();
-
   const activePkgs = packages.filter(p => p.active);
   const initialPkgId = parseNumberSafe(rootEl?.dataset?.selectedPackage, NaN);
   if (Number.isFinite(initialPkgId) && activePkgs.some(p => p.id === initialPkgId)) {
@@ -1019,16 +1213,13 @@ function initBillingPage() {
   } else if (activePkgs.length > 0 && !activePkgs.some(p => p.id === Number(warnetStore.selectedPackageId))) {
     warnetStore.selectedPackageId = activePkgs[0].id;
   }
-
   const qtyInput = document.getElementById("billing-qty-input");
   const initialQty = parseInt(qtyInput?.value || rootEl?.dataset?.qty || warnetStore.quantity || 1, 10);
   warnetStore.quantity = Number.isFinite(initialQty) && initialQty >= 1 ? initialQty : 1;
-
   const qtyMinusBtn = document.getElementById("qty-minus");
   const qtyPlusBtn = document.getElementById("qty-plus");
   const payBtn = document.getElementById("pay-billing-btn");
   const billingForm = payBtn ? payBtn.closest("form") : null;
-
   if (qtyMinusBtn) {
     qtyMinusBtn.addEventListener("click", () => {
       if (getBillingQuantity() > 1) {
@@ -1075,7 +1266,6 @@ function syncBillingHiddenInputs() {
   const qtyHiddenInput = document.getElementById("billing-qty-hidden");
   const quantityHiddenInput = document.getElementById("billing-quantity-hidden");
   const totalInput = document.getElementById("billing-total-price");
-
   if (zoneInput) zoneInput.value = order.zoneId;
   if (pkgInput) pkgInput.value = order.pkg ? order.pkg.id : "";
   if (qtyHiddenInput) qtyHiddenInput.value = order.qty;
@@ -1089,7 +1279,6 @@ function updateBillingSummaryText() {
   const sumPkgEl = document.getElementById("summary-package");
   const sumUnitEl = document.getElementById("summary-unit-price");
   const sumTotalEl = document.getElementById("summary-total");
-
   if (sumPkgEl) sumPkgEl.textContent = order.label;
   if (sumZoneEl) sumZoneEl.textContent = order.zoneName;
   if (sumUnitEl) sumUnitEl.textContent = formatRupiah(order.unitPrice);
@@ -1099,7 +1288,6 @@ function updateBillingSummaryText() {
 function renderBilling() {
   const { zones, packages } = getResolvedBillingData();
   const pkgsEl = document.getElementById("billing-packages");
-
   if (pkgsEl) {
     const activePkgs = packages.filter(p => p.active);
     if (activePkgs.length === 0) {
@@ -1113,7 +1301,6 @@ function renderBilling() {
           : (!isEmptyPlaceholder(p.zoneName) ? p.zoneName : "");
         const pkgPrice = resolvePackagePrice(p, matchedZone);
         const priceLabel = pkgPrice !== null ? formatRupiah(pkgPrice) : EMPTY_DATA_TEXT;
-
         return `
           <div class="card selectable ${isSelected ? "selected" : ""}" data-select-pkg="${p.id}">
             ${zoneBadge ? `<span class="badge badge-blue" style="margin-bottom:8px; display:inline-block;">${zoneBadge}</span>` : ""}
@@ -1125,19 +1312,16 @@ function renderBilling() {
       }).join("");
     }
   }
-
   const qtyInput = document.getElementById("billing-qty-input");
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(getBillingQuantity());
   }
-
   document.querySelectorAll("[data-select-pkg]").forEach(el => {
     el.addEventListener("click", () => {
       warnetStore.selectedPackageId = Number(el.dataset.selectPkg);
       renderBilling();
     });
   });
-
   updateBillingSummaryText();
   syncBillingHiddenInputs();
 }
@@ -1174,14 +1358,21 @@ function renderProfile() {
   const quotaRoyaltyEl = document.getElementById("quota-royalty");
   const activeSessionEl = document.getElementById("active-session-text");
   const historyBodyEl = document.getElementById("user-history-body");
-  if (profileNameEl) profileNameEl.textContent = member.name;
-  if (profileMetaEl) profileMetaEl.textContent = `@${member.username} • ID: ${member.id} • ${member.phone}`;
-  if (quotaCommonerEl) quotaCommonerEl.textContent = formatMinutes(member.quota[1]);
-  if (quotaNobleEl) quotaNobleEl.textContent = formatMinutes(member.quota[2]);
-  if (quotaRoyaltyEl) quotaRoyaltyEl.textContent = formatMinutes(member.quota[3]);
+  if (profileNameEl) {
+    profileNameEl.textContent = !isEmptyPlaceholder(member.name) ? member.name : EMPTY_DATA_TEXT;
+  }
+  if (profileMetaEl) {
+    const uText = !isEmptyPlaceholder(member.username) ? `@${member.username}` : EMPTY_DATA_TEXT;
+    const idText = !isEmptyPlaceholder(member.id) ? `ID: ${member.id}` : EMPTY_DATA_TEXT;
+    const phText = !isEmptyPlaceholder(member.phone) ? member.phone : EMPTY_DATA_TEXT;
+    profileMetaEl.textContent = `${uText} • ${idText} • ${phText}`;
+  }
+  if (quotaCommonerEl) quotaCommonerEl.textContent = formatProfileQuotaMinutes(member.quota[1]);
+  if (quotaNobleEl) quotaNobleEl.textContent = formatProfileQuotaMinutes(member.quota[2]);
+  if (quotaRoyaltyEl) quotaRoyaltyEl.textContent = formatProfileQuotaMinutes(member.quota[3]);
   if (activeSessionEl) {
-    if (!member.activePc) {
-      activeSessionEl.textContent = EMPTY_PROFILE_BILLING_TEXT;
+    if (!member.activePc || isEmptyPlaceholder(member.activePc)) {
+      activeSessionEl.textContent = EMPTY_DATA_TEXT;
     } else if (activePcObj && String(activePcObj.status).toLowerCase() === "terkunci") {
       activeSessionEl.textContent = `Unit ${member.activePc} sedang terkunci`;
     } else {
@@ -1219,11 +1410,11 @@ function renderProfile() {
     } else {
       historyBodyEl.innerHTML = userTx.map(t => `
         <tr>
-          <td>${t.id}</td>
-          <td>${t.time}</td>
-          <td>${t.label}</td>
-          <td>${t.method}</td>
-          <td>${formatRupiah(t.amount)}</td>
+          <td>${!isEmptyPlaceholder(t.id) ? t.id : EMPTY_DATA_TEXT}</td>
+          <td>${!isEmptyPlaceholder(t.time) ? t.time : EMPTY_DATA_TEXT}</td>
+          <td>${!isEmptyPlaceholder(t.label) ? t.label : EMPTY_DATA_TEXT}</td>
+          <td>${!isEmptyPlaceholder(t.method) ? t.method : EMPTY_DATA_TEXT}</td>
+          <td>${t.amount !== null && t.amount !== undefined && Number.isFinite(Number(t.amount)) ? formatRupiah(t.amount) : EMPTY_DATA_TEXT}</td>
         </tr>
       `).join("");
     }
@@ -1243,14 +1434,17 @@ function renderAdminPcStatsOnly() {
   const statsEl = document.getElementById("admin-pc-stats");
   if (!statsEl) return;
   const total = pcs.length;
-  const used = pcs.filter(p => ["digunakan", "terkunci", "o", "occupied"].includes(String(p.status).toLowerCase())).length;
-  const avail = pcs.filter(p => ["tersedia", "a", "available"].includes(String(p.status).toLowerCase())).length;
-  const maint = pcs.filter(p => ["maintenance", "maintenace", "m"].includes(String(p.status).toLowerCase())).length;
+  const groups = {};
+  pcs.forEach(p => {
+    const st = !isEmptyPlaceholder(p.status) ? String(p.status).trim() : EMPTY_DATA_TEXT;
+    groups[st] = (groups[st] || 0) + 1;
+  });
+  const extraCards = Object.entries(groups).map(([stLabel, count]) => {
+    return `<div class="card"><div class="muted">${stLabel}</div><div class="stat-val">${count} Unit</div></div>`;
+  });
   statsEl.innerHTML = `
     <div class="card"><div class="muted">Total PC</div><div class="stat-val">${total} Unit</div></div>
-    <div class="card"><div class="muted">Sedang Digunakan</div><div class="stat-val">${used} Unit</div></div>
-    <div class="card"><div class="muted">Tersedia</div><div class="stat-val">${avail} Unit</div></div>
-    <div class="card"><div class="muted">Maintenance</div><div class="stat-val">${maint} Unit</div></div>
+    ${extraCards.join("")}
   `;
 }
 
@@ -1273,6 +1467,7 @@ function filterAdminPcTableRows() {
 function renderAdminPc() {
   renderAdminPcStatsOnly();
   filterAdminPcTableRows();
+  ensureTableDeleteConfirms();
 }
 
 function initAdminAccountPage() {
@@ -1292,6 +1487,7 @@ function renderAdminAccounts() {
       tr.style.display = !q || text.includes(q) ? "" : "none";
     });
   }
+  ensureTableDeleteConfirms();
 }
 
 function initAdminBillingPage() {
@@ -1313,6 +1509,9 @@ function initAdminBillingPage() {
 
 window.openAddPackageModal = function() {
   const { zones } = getResolvedBillingData();
+  const rootEl = document.getElementById("admin-billing-root");
+  const storeUrl = rootEl?.dataset?.storePackageUrl || "";
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
   const zoneOptionsHtml = zones.length > 0
     ? zones.map(z => `<option value="${z.id}">${!isEmptyPlaceholder(z.name) ? z.name : `Zona ${z.id}`}</option>`).join("")
     : `<option value="1">Commoner</option>`;
@@ -1331,25 +1530,47 @@ window.openAddPackageModal = function() {
     </div>
     <div class="form-group">
       <label>Harga (Rp)</label>
-      <input name="harga" type="number" min="0" class="form-control" value="15000" required>
+      <input name="harga_paket" type="number" min="0" class="form-control" value="15000" required>
     </div>
     <div class="form-group">
       <label>Status</label>
-      <select name="status" class="form-control">
+      <select name="status_aktif" class="form-control">
         <option value="1">Aktif</option>
         <option value="0">Nonaktif</option>
       </select>
     </div>
-  `, fd => {
-    const rootEl = document.getElementById("admin-billing-root");
-    const attrKey = rootEl?.dataset?.bills !== undefined ? "bills" : "packages";
-    const currentList = parseJsonAttr(rootEl, attrKey, []);
-    const arr = Array.isArray(currentList) ? [...currentList] : [];
+  `, async fd => {
     const nameVal = String(fd.get("nama_paket") || "").trim() || EMPTY_DATA_TEXT;
     const zoneIdVal = parseNumberSafe(fd.get("id_zona"), 1);
     const hoursVal = Math.max(1, parseNumberSafe(fd.get("durasi_jam"), 1));
-    const priceVal = Math.max(0, parseNumberSafe(fd.get("harga"), 0));
-    const isActiveVal = String(fd.get("status") ?? "1") === "1";
+    const priceVal = Math.max(0, parseNumberSafe(fd.get("harga_paket"), 0));
+    const isActiveVal = String(fd.get("status_aktif") ?? "1") === "1";
+    if (storeUrl) {
+      const tempForm = document.createElement("form");
+      tempForm.method = "POST";
+      tempForm.action = storeUrl;
+      const fields = {
+        _token: csrfToken,
+        id_zona: zoneIdVal,
+        nama_paket: nameVal,
+        durasi_jam: hoursVal,
+        harga_paket: priceVal,
+        status_aktif: isActiveVal ? "1" : "0"
+      };
+      Object.entries(fields).forEach(([k, v]) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = k;
+        input.value = String(v);
+        tempForm.appendChild(input);
+      });
+      document.body.appendChild(tempForm);
+      tempForm.submit();
+      return;
+    }
+    const attrKey = rootEl?.dataset?.bills !== undefined ? "bills" : "packages";
+    const currentList = parseJsonAttr(rootEl, attrKey, []);
+    const arr = Array.isArray(currentList) ? [...currentList] : [];
     const nextId = arr.reduce((maxId, item, idx) => {
       const itemId = parseNumberSafe(pickFirstValue(item, ["id", "id_paket", "id_bill"], idx + 1), idx + 1);
       return Math.max(maxId, itemId);
@@ -1363,8 +1584,10 @@ window.openAddPackageModal = function() {
       zoneId: zoneIdVal,
       durasi_jam: hoursVal,
       hours: hoursVal,
+      harga_paket: priceVal,
       harga: priceVal,
       price: priceVal,
+      status_aktif: isActiveVal,
       active: isActiveVal
     });
     if (rootEl) {
@@ -1402,9 +1625,18 @@ window.togglePackage = function(pkgId) {
 };
 
 window.deletePackage = function(pkgId) {
-  if (!window.confirm("Yakin ingin menghapus paket ini?")) return;
   const rootEl = document.getElementById("admin-billing-root");
   const rawBills = parseJsonAttr(rootEl, "bills", null) ?? parseJsonAttr(rootEl, "packages", null);
+  const matchedRaw = Array.isArray(rawBills)
+    ? rawBills.find((p, idx) => {
+        const id = parseNumberSafe(pickFirstValue(p, ["id", "id_paket", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1);
+        return id === pkgId;
+      })
+    : null;
+  const pkgName = extractTextFromCandidate(
+    pickFirstValue(matchedRaw, ["name", "nama_paket", "nama_bill", "nama"], "paket ini")
+  ) || "paket ini";
+  if (!window.confirm(`Yakin ingin menghapus paket ${pkgName}?`)) return;
   if (Array.isArray(rawBills) && rootEl) {
     const filtered = rawBills.filter((p, idx) => {
       const id = parseNumberSafe(pickFirstValue(p, ["id", "id_paket", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1);
@@ -1418,7 +1650,7 @@ window.deletePackage = function(pkgId) {
 };
 
 function renderAdminBilling() {
-  const { zones, packages, transactions } = getResolvedBillingData();
+  const { zones, packages, eceran, transactions } = getResolvedBillingData();
   const zoneCardsEl = document.getElementById("admin-zone-cards");
   if (zoneCardsEl) {
     if (zones.length === 0) {
@@ -1443,6 +1675,24 @@ function renderAdminBilling() {
             <div style="font-size:22px; font-weight:bold; color:#22d3ee; margin-top:10px;">${rateText}</div>
             <div class="muted mt-12">${specText}</div>
           </div>
+        `;
+      }).join("");
+    }
+  }
+  const eceranBodyEl = document.getElementById("admin-eceran-body");
+  if (eceranBodyEl) {
+    if (!Array.isArray(eceran) || eceran.length === 0) {
+      eceranBodyEl.innerHTML = `<tr><td colspan="4" class="muted">${EMPTY_DATA_TEXT}</td></tr>`;
+    } else {
+      eceranBodyEl.innerHTML = eceran.map(item => {
+        const hasPrice = item.price !== null && item.price !== undefined && Number.isFinite(Number(item.price));
+        return `
+          <tr>
+            <td>${!isEmptyPlaceholder(item.name) ? item.name : EMPTY_DATA_TEXT}</td>
+            <td>${!isEmptyPlaceholder(item.zoneName) ? item.zoneName : EMPTY_DATA_TEXT}</td>
+            <td>${!isEmptyPlaceholder(item.unit) ? item.unit : EMPTY_DATA_TEXT}</td>
+            <td>${hasPrice ? formatRupiah(item.price) : EMPTY_DATA_TEXT}</td>
+          </tr>
         `;
       }).join("");
     }
@@ -1478,6 +1728,7 @@ function renderAdminBilling() {
                 class="btn btn-danger btn-sm"
                 type="button"
                 data-confirm="Yakin ingin menghapus paket ${confirmLabel}?"
+                confirm="Yakin ingin menghapus paket ${confirmLabel}?"
                 onclick="deletePackage(${p.id})"
               >Hapus</button>
             </td>
@@ -1510,4 +1761,6 @@ function renderAdminBilling() {
       }).join("");
     }
   }
+  ensureTableDeleteConfirms();
 }
+Analyzing

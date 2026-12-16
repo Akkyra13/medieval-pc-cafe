@@ -3,30 +3,27 @@
 @section('title', 'Denah PC - Sistem Billing Warnet')
 
 @section('content')
+@php
+$pcsList = $pcs ?? collect();
+$zonesList = $zones ?? collect();
+$statusList = $status ?? [];
+@endphp
 <main
     id="denah-page-root"
     class="container"
-    data-pcs='@json($pcs ?? [])'
-    data-zones='@json($zones ?? [])'
->
+    data-pcs='@json($pcsList)'
+    data-zones='@json($zonesList)'
+    data-status='@json($statusList)'>
     <div class="section-header">
         <div>
-            <div class="section-title">Denah PC & Ketersediaan Komputer</div>
-            <div class="section-sub">Pilih workstation yang siap digunakan untuk bermain</div>
+            <div class="section-title">Denah Workstation / PC</div>
+            <div class="section-sub">
+                Total PC Terdaftar: <strong id="denah-total-pc">{{ count($pcsList) }} PC</strong>
+            </div>
         </div>
-        <div id="denah-summary" class="nav-group"></div>
+        <div id="denah-summary" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
     </div>
 
-    <div class="toolbar">
-        <button class="btn btn-primary btn-sm" data-zone-filter="ALL" type="button">Semua</button>
-        <button class="btn btn-secondary btn-sm" data-zone-filter="Commoner" type="button">Commoner</button>
-        <button class="btn btn-secondary btn-sm" data-zone-filter="Noble" type="button">Noble</button>
-        <button class="btn btn-secondary btn-sm" data-zone-filter="Royalty" type="button">Royalty</button>
-        <label class="muted" style="margin-left:auto; display:flex; align-items:center; gap:6px; cursor:pointer;">
-            <input id="only-available-check" type="checkbox"> Hanya PC Kosong
-        </label>
-    </div>
-
-    <div id="denah-grid" class="pc-grid"></div>
+    <div id="denah-grid" class="grid-3"></div>
 </main>
 @endsection

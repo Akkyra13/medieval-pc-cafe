@@ -1,4 +1,62 @@
 Medieval PC Cafe
 ========================
-
 we offer online billing service for pc cafes
+
+Anggota Tim
+-----------------------
+| Nama | NIM | Job Desk |
+|:---|:---:|:---|
+| Jose Christian Medellu | 434251095 | <ul><li>Database</li> <li>Models</li> <li>ERD</li></ul>|
+| Aksara Dayka Danurdara | 434251096 | <ul><li>Back-end</li> <li>Git Repo</li> <li>Docker File</li></ul>|
+| Fahri Dwi Saputra | 434251105 | <ul><li>Front-end</li> </ul>|
+
+ERD
+--------------------------
+
+Matriks Hak Akses
+--------------------------------------
+
+Daftar Data Master dan Transaksi
+---------------------------------
+
+Langkah instalasi
+-----------------------
+
+konfigurasi .env
+```
+APP_NAME="Medieval-PC"
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=http://localhost:8080
+
+LOG_LEVEL=error
+
+DB_CONNECTION=pgsql
+DB_HOST=db
+DB_PORT=5432
+DB_DATABASE=medieval-pc
+DB_USERNAME=postgres
+DB_PASSWORD=pgsql123
+
+SESSION_DRIVER=file
+```
+
+1. >git clone https://github.com/Akkyra13/medieval-pc-cafe
+
+2. > *masuk ke folder proyek*
+
+3. >sudo docker compose -f docker-compose.yml up -d --build
+
+4. >sudo docker compose exec app composer install
+
+5. >sudo docker compose exec app chmod -R 777 storage bootstrap/cache
+
+6. >php artisan key:generate
+
+7. >sudo docker compose exec app php artisan migrate:fresh --seed
+
+>[!Important] URL
+>website ada di localhost port 8080
+
+Daftar Akun 
+---------------------------------

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class SaldoWaktu extends Model
@@ -16,6 +17,27 @@ class SaldoWaktu extends Model
         'id_zona',
         'sisa_waktu_menit',
     ];
+
+    /**
+     * Mengunci kondisi WHERE pada kedua kolom composite key
+     * setiap kali Eloquent menjalankan save(), update(), atau delete().
+     */
+    protected function setKeysForSaveQuery($query): Builder
+    {
+        return $query
+            ->where('id_akun', '=', $this->getAttribute('id_akun'))
+            ->where('id_zona', '=', $this->getAttribute('id_zona'));
+    }
+
+    /**
+     * Helper pengganti SaldoWaktu::find() untuk mencari data berdasarkan 2 key.
+     */
+    public static function findComposite(int $idAkun, int $idZona): ?self
+    {
+        return self::where('id_akun', $idAkun)
+            ->where('id_zona', $idZona)
+            ->first();
+    }
 
     public function akun()
     {

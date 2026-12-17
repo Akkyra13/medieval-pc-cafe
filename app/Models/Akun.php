@@ -65,7 +65,7 @@ class Akun extends Authenticatable
         } elseif ($role === 3) {
             return ('user.profile');
         } else {
-            return ('denah-pc');
+            return ('user.denah');
         }
     }
 }

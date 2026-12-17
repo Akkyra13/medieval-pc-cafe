@@ -8,6 +8,7 @@ use App\Http\Controllers\PcController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\AkunController;
 use App\Http\Controllers\TransaksiController;
+use App\Http\Controllers\DashboardController;
 
 // Route::get('/login', function () {
 //     return view('login');
@@ -82,6 +83,9 @@ Route::middleware(['auth', 'isAdmin']) //middleware check if user is logged in a
         Route::get('/admin', function () {
             return redirect()->route('admin.pc');
         });
+
+        Route::resource('admin/dashboard', DashboardController::class)
+            ->only('index')->name('admin.dashboard');
 
         Route::resource('admin/manajemen-pc', PcController::class)
             ->except('show')->names([

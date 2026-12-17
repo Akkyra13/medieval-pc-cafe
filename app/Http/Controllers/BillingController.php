@@ -71,6 +71,7 @@ class BillingController extends Controller
      */
     public function destroy(string $id)
     {
-        //
+        PaketBilling::findOrFail($id)->delete();
+        return redirect()->route('admin.manajemen-billing')->with('success', 'paket dihapus');
     }
 }

@@ -20,7 +20,7 @@ class isAdmin
             return redirect()->route('login');
         }
 
-        if (session('akses') === 1) {
+        if ((int) Auth::user()->id_akses === 1) {
             return $next($request);
         }
 

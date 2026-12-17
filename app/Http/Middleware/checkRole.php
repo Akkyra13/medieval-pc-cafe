@@ -15,7 +15,7 @@ class checkRole
      */
     public function handle(Request $request, Closure $next, ...$roles): Response
     {
-        $role = (string)session('akses');
+        $role = (string) $request->user()?->id_akses;
         if (in_array($role, $roles)) {
             return $next($request);
         }

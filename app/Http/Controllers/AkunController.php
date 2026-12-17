@@ -18,7 +18,7 @@ class AkunController extends Controller
         ];
 
         if ($id === null) {
-            $cons = [
+            $cons += [
                 'password' => 'required|min:8',
                 'username' => ['required', 'string', 'max:20', 'min:5', Rule::unique('akun', 'username')->ignore($id, 'id_akun')],
             ];
@@ -56,7 +56,7 @@ class AkunController extends Controller
             'username' => $d['username'],
             'password' => Hash::make($d['password']),
             'nama' => $d['name'],
-            'notelp' => $d['phone'],
+            'notelp' => $d['phone'] ?? null,
         ]);
 
         return redirect()->route('admin.akun')->with('success', 'akun ditambahkan');

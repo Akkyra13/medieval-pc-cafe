@@ -1,22 +1,32 @@
-<header class="topbar">
-    <div class="brand">NEXUSNET BILLING</div>
-    <nav class="nav-group">
-        <a href="{{ route('admin.pc') }}" class="nav-link-btn {{ request()->routeIs('admin.pc') ? 'active' : '' }}">Manajemen PC</a>
-        <a href="{{ route('admin.akun') }}" class="nav-link-btn {{ request()->routeIs('admin.akun') ? 'active' : '' }}">Manajemen Akun</a>
-        <a href="{{ route('admin.billing') }}" class="nav-link-btn {{ request()->routeIs('admin.billing') ? 'active' : '' }}">Manajemen Billing</a>
-    </nav>
-    <div class="user-meta">
-        @php
-        $authUser = auth()->user();
-        $displayUser = $authUser?->username ?? $authUser?->name ?? session('warnet_user') ?? 'Admin';
-        @endphp
-        <span
-            id="session-info"
-            data-auth-username="{{ $displayUser }}"
-            data-auth-role="admin">Admin ({{ $displayUser }})</span>
-        <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Keluar</button>
-        <form id="logout-form" action="{{ route('logout') }}" method="POST">
-            @csrf
-        </form>
+<nav class="navbar navbar-admin">
+    <div class="nav-brand">
+        <a href="{{ route('admin.dashboard') }}">Admin Panel</a>
     </div>
-</header>
+
+    <div class="nav-links nav-group">
+        <a href="{{ route('admin.dashboard') }}"
+            class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active btn-primary' : 'btn-secondary' }}">
+            Dashboard
+        </a>
+        <a href="{{ route('admin.pc') }}"
+            class="nav-link {{ request()->routeIs('admin.pc*') ? 'active btn-primary' : 'btn-secondary' }}">
+            Manajemen PC
+        </a>
+        <a href="{{ route('admin.akun') }}"
+            class="nav-link {{ request()->routeIs('admin.akun*') ? 'active btn-primary' : 'btn-secondary' }}">
+            Manajemen Akun
+        </a>
+        <a href="{{ route('admin.billing') }}"
+            class="nav-link {{ request()->routeIs('admin.billing*') ? 'active btn-primary' : 'btn-secondary' }}">
+            Manajemen Billing
+        </a>
+    </div>
+
+    <div class="nav-right">
+        <span id="session-info"
+            data-auth-username="{{ auth()->user()->username ?? '' }}"
+            data-auth-role="admin">
+            Admin ({{ auth()->user()->username ?? 'Admin' }})
+        </span>
+    </div>
+</nav>

@@ -31,7 +31,6 @@ const warnetStore = {
 const EMPTY_DATA_TEXT = "data tidak ditemukan";
 const EMPTY_PROFILE_BILLING_TEXT = "-";
 const DEFAULT_DELETE_CONFIRM_MSG = "Yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.";
-
 function isEmptyPlaceholder(val) {
   if (val === null || val === undefined) return true;
   const cleaned = String(val).trim().toLowerCase();
@@ -42,7 +41,6 @@ function isEmptyPlaceholder(val) {
     cleaned === EMPTY_DATA_TEXT.toLowerCase()
   );
 }
-
 function getDeleteConfirmMessage(el) {
   if (!el) return DEFAULT_DELETE_CONFIRM_MSG;
   const direct = el.getAttribute("data-confirm") || el.getAttribute("confirm");
@@ -54,12 +52,10 @@ function getDeleteConfirmMessage(el) {
   }
   return DEFAULT_DELETE_CONFIRM_MSG;
 }
-
 function hasDeleteConfirmAttr(el) {
   if (!el) return false;
   return el.hasAttribute("data-confirm") || el.hasAttribute("confirm");
 }
-
 function isTableDeleteElement(el) {
   if (!el || !el.closest || !el.closest("table")) return false;
   const label = (el.textContent || "").trim().toLowerCase();
@@ -71,7 +67,6 @@ function isTableDeleteElement(el) {
     el.dataset.action === "delete"
   );
 }
-
 function showFlashMessage(message, type = "success") {
   if (!message) return;
   let container = document.getElementById("warnet-flash-container");
@@ -105,14 +100,12 @@ function showFlashMessage(message, type = "success") {
     setTimeout(() => alertEl.remove(), 260);
   }, 3500);
 }
-
 function formatRupiah(num) {
   if (num === null || num === undefined || num === "" || Number.isNaN(Number(num))) {
     return EMPTY_DATA_TEXT;
   }
   return "Rp " + Number(num).toLocaleString("id-ID");
 }
-
 function formatMinutes(mins) {
   const safe = Number(mins);
   if (mins === null || mins === undefined || mins === "" || Number.isNaN(safe) || safe <= 0) {
@@ -122,7 +115,6 @@ function formatMinutes(mins) {
   const m = safe % 60;
   return `${h}j ${String(m).padStart(2, "0")}m`;
 }
-
 function formatProfileQuotaMinutes(mins) {
   const safe = Number(mins);
   if (mins === null || mins === undefined || mins === "" || Number.isNaN(safe) || safe <= 0) {
@@ -132,7 +124,6 @@ function formatProfileQuotaMinutes(mins) {
   const m = safe % 60;
   return `${h}j ${String(m).padStart(2, "0")}m`;
 }
-
 function parseNumberSafe(val, fallback = 0) {
   if (typeof val === "number") return Number.isFinite(val) ? val : fallback;
   if (typeof val === "string") {
@@ -143,7 +134,6 @@ function parseNumberSafe(val, fallback = 0) {
   }
   return fallback;
 }
-
 function pickFirstValue(obj, paths, fallback = undefined) {
   if (!obj || typeof obj !== "object") return fallback;
   for (const path of paths) {
@@ -163,7 +153,6 @@ function pickFirstValue(obj, paths, fallback = undefined) {
   }
   return fallback;
 }
-
 function parseJsonAttr(el, attrName, fallback = null) {
   if (!el || !el.dataset || !el.dataset[attrName]) return fallback;
   try {
@@ -173,7 +162,6 @@ function parseJsonAttr(el, attrName, fallback = null) {
     return fallback;
   }
 }
-
 function extractTextFromCandidate(val) {
   if (val === null || val === undefined) return "";
   if (typeof val === "object") {
@@ -194,11 +182,22 @@ function extractTextFromCandidate(val) {
   }
   return String(val).trim();
 }
-
 function normalizeZones(rawZones, allowFallback = true) {
   if (!Array.isArray(rawZones) || rawZones.length === 0) {
     return allowFallback ? warnetStore.zones : [];
   }
+  const rootEl =
+    document.getElementById("admin-billing-root") ||
+    document.getElementById("billing-page-root") ||
+    document.getElementById("denah-page-root") ||
+    document.getElementById("admin-pc-root") ||
+    document.getElementById("admin-account-root");
+  const rawBills =
+    parseJsonAttr(rootEl, "bills", null) ??
+    parseJsonAttr(rootEl, "packages", null);
+  const normalizedBills = Array.isArray(rawBills) && rawBills.length > 0
+    ? normalizeBills(rawBills, false)
+    : [];
   return rawZones.map((z, idx) => {
     const zoneIdRaw = pickFirstValue(z, ["id", "id_zona", "zona_id", "zone_id"], null);
     const zoneId = zoneIdRaw !== null ? parseNumberSafe(zoneIdRaw, idx + 1) : idx + 1;
@@ -222,18 +221,33 @@ function normalizeZones(rawZones, allowFallback = true) {
       "zona.tarif",
       "zona.harga"
     ], null);
-    const parsedRate = rawRate !== null && String(rawRate).trim() !== ""
+    let parsedRate = rawRate !== null && String(rawRate).trim() !== ""
       ? parseNumberSafe(rawRate, null)
       : null;
+    if ((parsedRate === null || !Number.isFinite(parsedRate)) && normalizedBills.length > 0) {
+      const zoneBills = normalizedBills.filter(
+        b => b.zoneId !== null && Number(b.zoneId) === Number(zoneId) &&
+             b.price !== null && Number.isFinite(Number(b.price)) && Number(b.price) > 0
+      );
+      if (zoneBills.length > 0) {
+        const ratesFromBills = zoneBills.map(b => {
+          const hrs = b.hours !== null && Number.isFinite(Number(b.hours)) && Number(b.hours) > 0
+            ? Number(b.hours)
+            : 1;
+          return Math.round(Number(b.price) / hrs);
+        });
+        parsedRate = ratesFromBills[0];
+      }
+    }
     const rawName = pickFirstValue(
       z,
       ["name", "nama_zona", "nama", "zone_name", "zona.nama_zona", "zona.name"],
       null
     );
-    const cpuVal = pickFirstValue(z, ["cpu", "spesifikasi_cpu", "spec_cpu", "deskripsi", "keterangan"], null);
-    const gpuVal = pickFirstValue(z, ["gpu", "spesifikasi_gpu", "spec_gpu"], null);
-    const ramVal = pickFirstValue(z, ["ram", "spesifikasi_ram", "spec_ram"], null);
-    const monitorVal = pickFirstValue(z, ["monitor", "spesifikasi_monitor", "spec_monitor"], null);
+    const cpuVal = pickFirstValue(z, ["spek_cpu", "cpu", "spesifikasi_cpu", "spec_cpu", "deskripsi", "keterangan"], null);
+    const gpuVal = pickFirstValue(z, ["spek_gpu", "gpu", "spesifikasi_gpu", "spec_gpu"], null);
+    const ramVal = pickFirstValue(z, ["spek_ram", "ram", "spesifikasi_ram", "spec_ram"], null);
+    const monitorVal = pickFirstValue(z, ["spek_monitor", "monitor", "spesifikasi_monitor", "spec_monitor"], null);
     return {
       id: zoneId,
       name: rawName && String(rawName).trim() !== "" ? String(rawName).trim() : EMPTY_DATA_TEXT,
@@ -245,7 +259,6 @@ function normalizeZones(rawZones, allowFallback = true) {
     };
   });
 }
-
 function normalizePcs(rawPcs) {
   if (!Array.isArray(rawPcs) || rawPcs.length === 0) return warnetStore.pcs;
   const rootEl =
@@ -297,14 +310,13 @@ function normalizePcs(rawPcs) {
     const mappedStatus = statusLookup[rawStatusText.toLowerCase()];
     const statusText = mappedStatus || rawStatusText;
     return {
-      id: String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "nama_pc"], EMPTY_DATA_TEXT)),
-      zoneId: parseNumberSafe(pickFirstValue(pc, ["zoneId", "id_zona", "zona_id", "zone_id"], 1), 1),
+      id: String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "kode_unit", "nomor_pc", "no_pc", "nama_pc", "pc.kode_pc", "pc.nama_pc"], EMPTY_DATA_TEXT)),
+      zoneId: parseNumberSafe(pickFirstValue(pc, ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id", "pc.id_zona"], 1), 1),
       status: statusText,
       user: resolvedUser && !isEmptyPlaceholder(resolvedUser) ? String(resolvedUser) : null
     };
   });
 }
-
 function normalizeAccounts(rawUsers) {
   if (!Array.isArray(rawUsers) || rawUsers.length === 0) return [];
   return rawUsers.map(u => {
@@ -327,7 +339,6 @@ function normalizeAccounts(rawUsers) {
     };
   });
 }
-
 function extractPriceFromBill(rawBill, fallbackPrice = null) {
   const candidate = pickFirstValue(rawBill, [
     "price",
@@ -366,7 +377,6 @@ function extractPriceFromBill(rawBill, fallbackPrice = null) {
   }
   return fallbackPrice;
 }
-
 function normalizeBills(rawBills, allowFallback = true) {
   if (!Array.isArray(rawBills) || rawBills.length === 0) {
     return allowFallback ? warnetStore.packages : [];
@@ -430,7 +440,6 @@ function normalizeBills(rawBills, allowFallback = true) {
     };
   });
 }
-
 function normalizeEceran(rawEceran) {
   if (!Array.isArray(rawEceran) || rawEceran.length === 0) return [];
   const rootEl =
@@ -519,7 +528,6 @@ function normalizeEceran(rawEceran) {
     };
   });
 }
-
 function normalizeTransactions(rawTx, allowFallback = false) {
   if (!Array.isArray(rawTx) || rawTx.length === 0) {
     return allowFallback ? warnetStore.transactions : [];
@@ -750,21 +758,18 @@ function normalizeTransactions(rawTx, allowFallback = false) {
     };
   });
 }
-
 function getResolvedDenahData() {
   const rootEl = document.getElementById("denah-page-root");
   const pcs = normalizePcs(parseJsonAttr(rootEl, "pcs", null));
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null));
   return { pcs, zones };
 }
-
 function getResolvedAdminPcData() {
   const rootEl = document.getElementById("admin-pc-root");
   const pcs = normalizePcs(parseJsonAttr(rootEl, "pcs", null));
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null));
   return { pcs, zones };
 }
-
 function getResolvedAdminAccountData() {
   const rootEl = document.getElementById("admin-account-root");
   const accounts = normalizeAccounts(
@@ -773,7 +778,6 @@ function getResolvedAdminAccountData() {
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null));
   return { accounts, zones };
 }
-
 function getResolvedBillingData() {
   const adminRoot = document.getElementById("admin-billing-root");
   const billingRoot = document.getElementById("billing-page-root");
@@ -788,7 +792,6 @@ function getResolvedBillingData() {
   const transactions = normalizeTransactions(parseJsonAttr(rootEl, "transactions", null), false);
   return { zones, packages, eceran, transactions };
 }
-
 function getResolvedProfileTransactions() {
   const rootEl = document.getElementById("profile-page-root");
   const rawTx = parseJsonAttr(rootEl, "transactions", null);
@@ -802,21 +805,33 @@ function getResolvedProfileTransactions() {
   }
   return [];
 }
-
 function getZoneById(id) {
-  const { zones } = getResolvedDenahData();
-  const billingZones = getResolvedBillingData().zones;
-  const adminPcZones = getResolvedAdminPcData().zones;
-  const adminAccZones = getResolvedAdminAccountData().zones;
-  const pool = [zones, billingZones, adminPcZones, adminAccZones].find(
-    list => Array.isArray(list) && list.some(z => z.id === Number(id))
-  );
-  if (pool) {
-    return pool.find(z => z.id === Number(id)) || pool[0];
+  const activeRoots = [
+    document.getElementById("denah-page-root"),
+    document.getElementById("admin-billing-root"),
+    document.getElementById("billing-page-root"),
+    document.getElementById("admin-pc-root"),
+    document.getElementById("admin-account-root")
+  ].filter(Boolean);
+  for (const rootEl of activeRoots) {
+    const rawZones = parseJsonAttr(rootEl, "zones", null);
+    if (Array.isArray(rawZones) && rawZones.length > 0) {
+      const normalized = normalizeZones(rawZones, false);
+      const found = normalized.find(z => Number(z.id) === Number(id));
+      if (found) return found;
+      return {
+        id,
+        name: EMPTY_DATA_TEXT,
+        ratePerHour: null,
+        cpu: EMPTY_DATA_TEXT,
+        gpu: EMPTY_DATA_TEXT,
+        ram: EMPTY_DATA_TEXT,
+        monitor: EMPTY_DATA_TEXT
+      };
+    }
   }
-  return zones[0] || warnetStore.zones[0];
+  return warnetStore.zones.find(z => Number(z.id) === Number(id)) || warnetStore.zones[0];
 }
-
 function getBackendProfilePayload() {
   const rootEl = document.getElementById("profile-page-root");
   let userData = window.warnetUserData || null;
@@ -832,20 +847,41 @@ function getBackendProfilePayload() {
   }
   return { userData, billingData };
 }
-
 function getCurrentSession() {
+  const sessEl = document.getElementById("session-info");
+  const attrUsername = sessEl?.getAttribute("data-auth-username")?.trim();
+  const attrRole = sessEl?.getAttribute("data-auth-role")?.trim();
   const { userData: backendUser } = getBackendProfilePayload();
-  return {
-    username: sessionStorage.getItem("warnet_user") || backendUser?.username || EMPTY_DATA_TEXT,
-    role: sessionStorage.getItem("warnet_role") || "user"
-  };
+  const isAdminPage =
+    Boolean(document.getElementById("admin-dashboard-root")) ||
+    Boolean(document.getElementById("admin-pc-body")) ||
+    Boolean(document.getElementById("admin-account-body")) ||
+    Boolean(document.getElementById("admin-zone-cards")) ||
+    Boolean(document.getElementById("admin-billing-root")) ||
+    Boolean(document.getElementById("admin-pc-root")) ||
+    Boolean(document.getElementById("admin-account-root"));
+  const storedUser = sessionStorage.getItem("warnet_user")?.trim();
+  const storedRole = sessionStorage.getItem("warnet_role")?.trim();
+  const cleanAttrRole = attrRole && !isEmptyPlaceholder(attrRole) ? attrRole.toLowerCase() : "";
+  const cleanStoredRole = storedRole && !isEmptyPlaceholder(storedRole) ? storedRole.toLowerCase() : "";
+  const role =
+    cleanAttrRole ||
+    cleanStoredRole ||
+    (isAdminPage ? "admin" : "user");
+  const defaultFallback = role === "admin" ? "Admin" : "Guest";
+  const username =
+    (attrUsername && !isEmptyPlaceholder(attrUsername) ? attrUsername : null) ||
+    (storedUser && !isEmptyPlaceholder(storedUser) ? storedUser : null) ||
+    (backendUser?.username && !isEmptyPlaceholder(backendUser.username)
+      ? String(backendUser.username).trim()
+      : null) ||
+    defaultFallback;
+  return { username, role };
 }
-
 function getActiveMember() {
   const sess = getCurrentSession();
   return warnetStore.accounts.find(a => a.username === sess.username) || null;
 }
-
 function extractQuotaFromBilling(billingData) {
   const result = { 1: null, 2: null, 3: null };
   if (!billingData) return result;
@@ -882,7 +918,6 @@ function extractQuotaFromBilling(billingData) {
   }
   return result;
 }
-
 function resolveActivePcFromUser(backendUser, backendBilling, fallbackPc) {
   const sesi = backendUser?.sesiBermain ?? backendUser?.sesi_bermain ?? null;
   let sesiPc = null;
@@ -907,7 +942,6 @@ function resolveActivePcFromUser(backendUser, backendBilling, fallbackPc) {
     null
   );
 }
-
 function getResolvedProfileMember() {
   const { userData: backendUser, billingData: backendBilling } = getBackendProfilePayload();
   if (backendUser && typeof backendUser === "object") {
@@ -931,7 +965,6 @@ function getResolvedProfileMember() {
     quota: { 1: null, 2: null, 3: null }
   };
 }
-
 function openModal(title, fieldsHtml, onSubmit) {
   const backdrop = document.getElementById("modal-backdrop");
   if (!backdrop) return;
@@ -947,12 +980,10 @@ function openModal(title, fieldsHtml, onSubmit) {
     closeModal();
   };
 }
-
 function closeModal() {
   const backdrop = document.getElementById("modal-backdrop");
   if (backdrop) backdrop.classList.add("hidden");
 }
-
 document.addEventListener("submit", function(event) {
   const form = event.target.closest("form");
   if (!form) return;
@@ -978,13 +1009,11 @@ document.addEventListener("submit", function(event) {
     showFlashMessage(flashMsg || "Data formulir sedang dikirim...", "success");
   }
 }, true);
-
 document.addEventListener("click", function(event) {
   const trigger = event.target.closest(
     "button, a, [data-action='delete'], [data-confirm], [confirm]"
   );
   if (!trigger) return;
-  const inTable = Boolean(trigger.closest("table"));
   const hasConfirm = hasDeleteConfirmAttr(trigger);
   const isTableDel = isTableDeleteElement(trigger);
   if (!hasConfirm && !isTableDel) return;
@@ -1000,7 +1029,6 @@ document.addEventListener("click", function(event) {
     event.stopImmediatePropagation();
   }
 }, true);
-
 function ensureTableDeleteConfirms() {
   document.querySelectorAll("table button, table a, table [role='button']").forEach(el => {
     const label = (el.textContent || "").trim().toLowerCase();
@@ -1029,7 +1057,6 @@ function ensureTableDeleteConfirms() {
     }
   });
 }
-
 document.addEventListener("DOMContentLoaded", function() {
   const bladeFlashSuccess = document.querySelector("[data-flash-success]")?.getAttribute("data-flash-success");
   const bladeFlashError = document.querySelector("[data-flash-error]")?.getAttribute("data-flash-error");
@@ -1037,10 +1064,34 @@ document.addEventListener("DOMContentLoaded", function() {
   if (bladeFlashError) showFlashMessage(bladeFlashError, "error");
   const cancelBtn = document.getElementById("modal-cancel");
   if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+  const sessEl = document.getElementById("session-info");
+  const bladeUsername = sessEl?.getAttribute("data-auth-username")?.trim();
+  const bladeRole = sessEl?.getAttribute("data-auth-role")?.trim();
+  const initialSessText = sessEl?.textContent?.trim() || "";
+  if (bladeUsername && !isEmptyPlaceholder(bladeUsername)) {
+    sessionStorage.setItem("warnet_user", bladeUsername);
+  }
+  if (bladeRole && !isEmptyPlaceholder(bladeRole)) {
+    sessionStorage.setItem("warnet_role", bladeRole);
+  }
   const sess = getCurrentSession();
   const sessInfo = document.getElementById("session-info");
   if (sessInfo) {
-    sessInfo.textContent = sess.role === "admin" ? `Admin (${sess.username})` : `Member (${sess.username})`;
+    const hasBladeText =
+      initialSessText !== "" &&
+      !initialSessText.toLowerCase().includes(EMPTY_DATA_TEXT.toLowerCase()) &&
+      !initialSessText.toLowerCase().includes("member (guest)");
+    const hasResolvedIdentity =
+      (bladeUsername && !isEmptyPlaceholder(bladeUsername)) ||
+      (sessionStorage.getItem("warnet_user") && !isEmptyPlaceholder(sessionStorage.getItem("warnet_user"))) ||
+      (sess.role === "admin");
+    if (hasResolvedIdentity || !hasBladeText) {
+      sessInfo.textContent = sess.role === "admin"
+        ? `Admin (${sess.username})`
+        : `Member (${sess.username})`;
+    } else {
+      sessInfo.textContent = initialSessText;
+    }
   }
   const logoutBtn = document.getElementById("logout-btn");
   const logoutForm = document.getElementById("logout-form");
@@ -1075,7 +1126,6 @@ document.addEventListener("DOMContentLoaded", function() {
   if (document.getElementById("admin-zone-cards")) initAdminBillingPage();
   ensureTableDeleteConfirms();
 });
-
 function initDenahPage() {
   const filterBtns = document.querySelectorAll("[data-zone-filter]");
   filterBtns.forEach(btn => {
@@ -1099,7 +1149,6 @@ function initDenahPage() {
   }
   renderDenah();
 }
-
 function getStatusBadgeClass(statusText) {
   const st = String(statusText || "").trim().toLowerCase();
   if (st.includes("tersedia") || st.includes("kosong")) return "badge-green";
@@ -1107,7 +1156,6 @@ function getStatusBadgeClass(statusText) {
   if (st.includes("maintenance") || st.includes("rusak") || st.includes("perbaikan")) return "badge-red";
   return "badge-secondary";
 }
-
 function renderDenah() {
   const { pcs } = getResolvedDenahData();
   const filtered = pcs.filter(pc => {
@@ -1160,19 +1208,16 @@ function renderDenah() {
     }
   }
 }
-
 function resolvePackagePrice(pkg, zone) {
   if (pkg?.price !== null && pkg?.price !== undefined && pkg?.price !== "" && Number.isFinite(Number(pkg.price))) {
     return Number(pkg.price);
   }
   return null;
 }
-
 function getBillingQuantity() {
   const qty = parseInt(warnetStore.quantity || 1, 10);
   return Number.isFinite(qty) && qty >= 1 ? qty : 1;
 }
-
 function getOrderDetails() {
   const { zones, packages } = getResolvedBillingData();
   const activePkgs = packages.filter(p => p.active);
@@ -1202,7 +1247,6 @@ function getOrderDetails() {
     minutes: pkgHours * 60 * qty
   };
 }
-
 function initBillingPage() {
   const rootEl = document.getElementById("billing-page-root");
   const { packages } = getResolvedBillingData();
@@ -1258,7 +1302,6 @@ function initBillingPage() {
   }
   renderBilling();
 }
-
 function syncBillingHiddenInputs() {
   const order = getOrderDetails();
   const zoneInput = document.getElementById("billing-zone-id");
@@ -1272,7 +1315,6 @@ function syncBillingHiddenInputs() {
   if (quantityHiddenInput) quantityHiddenInput.value = order.qty;
   if (totalInput) totalInput.value = order.total;
 }
-
 function updateBillingSummaryText() {
   const order = getOrderDetails();
   const sumZoneEl = document.getElementById("summary-zone");
@@ -1284,7 +1326,6 @@ function updateBillingSummaryText() {
   if (sumUnitEl) sumUnitEl.textContent = formatRupiah(order.unitPrice);
   if (sumTotalEl) sumTotalEl.textContent = `${formatRupiah(order.total)} (${order.qty}x)`;
 }
-
 function renderBilling() {
   const { zones, packages } = getResolvedBillingData();
   const pkgsEl = document.getElementById("billing-packages");
@@ -1325,7 +1366,6 @@ function renderBilling() {
   updateBillingSummaryText();
   syncBillingHiddenInputs();
 }
-
 function initProfilePage() {
   const lockBtn = document.getElementById("remote-logout-btn");
   if (lockBtn) {
@@ -1343,7 +1383,6 @@ function initProfilePage() {
   }
   renderProfile();
 }
-
 function renderProfile() {
   const member = getResolvedProfileMember();
   if (!member) return;
@@ -1420,7 +1459,6 @@ function renderProfile() {
     }
   }
 }
-
 function initAdminPcPage() {
   const searchEl = document.getElementById("admin-pc-search");
   const statusEl = document.getElementById("admin-pc-status");
@@ -1428,7 +1466,6 @@ function initAdminPcPage() {
   if (statusEl) statusEl.addEventListener("change", renderAdminPc);
   renderAdminPc();
 }
-
 function renderAdminPcStatsOnly() {
   const { pcs } = getResolvedAdminPcData();
   const statsEl = document.getElementById("admin-pc-stats");
@@ -1447,7 +1484,6 @@ function renderAdminPcStatsOnly() {
     ${extraCards.join("")}
   `;
 }
-
 function filterAdminPcTableRows() {
   const searchEl = document.getElementById("admin-pc-search");
   const statusEl = document.getElementById("admin-pc-status");
@@ -1459,23 +1495,24 @@ function filterAdminPcTableRows() {
   rows.forEach(tr => {
     const text = tr.textContent.toLowerCase();
     const matchQuery = !q || text.includes(q);
-    const matchStatus = st === "ALL" || text.includes(String(st).toLowerCase());
+    const rowStatus = (tr.getAttribute("data-status") || "").trim().toLowerCase();
+    const targetStatus = String(st).trim().toLowerCase();
+    const matchStatus =
+      st === "ALL" ||
+      (rowStatus !== "" ? rowStatus === targetStatus : text.includes(targetStatus));
     tr.style.display = matchQuery && matchStatus ? "" : "none";
   });
 }
-
 function renderAdminPc() {
   renderAdminPcStatsOnly();
   filterAdminPcTableRows();
   ensureTableDeleteConfirms();
 }
-
 function initAdminAccountPage() {
   const searchEl = document.getElementById("admin-account-search");
   if (searchEl) searchEl.addEventListener("input", renderAdminAccounts);
   renderAdminAccounts();
 }
-
 function renderAdminAccounts() {
   const searchEl = document.getElementById("admin-account-search");
   const q = searchEl ? searchEl.value.trim().toLowerCase() : "";
@@ -1489,24 +1526,9 @@ function renderAdminAccounts() {
   }
   ensureTableDeleteConfirms();
 }
-
 function initAdminBillingPage() {
-  const rootEl = document.getElementById("admin-billing-root");
-  if (rootEl && !document.getElementById("add-package-btn")) {
-    const pkgBodyEl = document.getElementById("admin-package-body");
-    const targetParent = pkgBodyEl ? pkgBodyEl.closest(".card") || pkgBodyEl.parentElement : rootEl;
-    if (targetParent) {
-      const addWrap = document.createElement("div");
-      addWrap.style.marginBottom = "12px";
-      addWrap.style.display = "flex";
-      addWrap.style.justifyContent = "flex-end";
-      addWrap.innerHTML = `<button id="add-package-btn" type="button" class="btn btn-primary btn-sm" onclick="openAddPackageModal()">+ Tambah Paket Billing</button>`;
-      targetParent.insertBefore(addWrap, targetParent.firstChild);
-    }
-  }
   renderAdminBilling();
 }
-
 window.openAddPackageModal = function() {
   const { zones } = getResolvedBillingData();
   const rootEl = document.getElementById("admin-billing-root");
@@ -1597,8 +1619,8 @@ window.openAddPackageModal = function() {
     renderAdminBilling();
   });
 };
-
 window.editZone = function(zoneId) {
+  const rootEl = document.getElementById("admin-billing-root");
   const { zones } = getResolvedBillingData();
   const z = zones.find(item => item.id === zoneId);
   if (!z) return;
@@ -1606,24 +1628,57 @@ window.editZone = function(zoneId) {
     <div class="form-group"><label>Nama Zona</label><input name="name" class="form-control" value="${!isEmptyPlaceholder(z.name) ? z.name : ""}" required></div>
     <div class="form-group"><label>Tarif per Jam (Rp)</label><input name="rate" type="number" min="0" value="${z.ratePerHour ?? ""}" class="form-control" required></div>
   `, fd => {
-    z.name = fd.get("name").trim() || EMPTY_DATA_TEXT;
+    const newName = fd.get("name").trim() || EMPTY_DATA_TEXT;
     const r = Number(fd.get("rate"));
-    z.ratePerHour = Number.isFinite(r) ? r : null;
-    showFlashMessage(`Tarif zona "${z.name}" berhasil diperbarui.`, "success");
+    const newRate = Number.isFinite(r) ? r : null;
+    z.name = newName;
+    z.ratePerHour = newRate;
+    const rawZones = parseJsonAttr(rootEl, "zones", null);
+    if (Array.isArray(rawZones) && rootEl) {
+      const updated = rawZones.map((item, idx) => {
+        const itemId = parseNumberSafe(pickFirstValue(item, ["id", "id_zona", "zona_id", "zone_id"], idx + 1), idx + 1);
+        if (itemId !== zoneId) return item;
+        return {
+          ...item,
+          name: newName,
+          nama_zona: newName,
+          ratePerHour: newRate,
+          tarif_per_jam: newRate,
+          harga_per_jam: newRate
+        };
+      });
+      rootEl.dataset.zones = JSON.stringify(updated);
+    }
+    showFlashMessage(`Tarif zona "${newName}" berhasil diperbarui.`, "success");
     renderAdminBilling();
   });
 };
-
 window.togglePackage = function(pkgId) {
+  const rootEl = document.getElementById("admin-billing-root");
   const { packages } = getResolvedBillingData();
   const pkg = packages.find(p => p.id === pkgId);
   if (pkg) {
-    pkg.active = !pkg.active;
-    showFlashMessage(`Status paket "${pkg.name}" diperbarui menjadi ${pkg.active ? "Aktif" : "Nonaktif"}.`, "success");
+    const nextActive = !pkg.active;
+    pkg.active = nextActive;
+    const attrKey = rootEl?.dataset?.bills !== undefined ? "bills" : "packages";
+    const rawBills = parseJsonAttr(rootEl, attrKey, null);
+    if (Array.isArray(rawBills) && rootEl) {
+      const updated = rawBills.map((item, idx) => {
+        const itemId = parseNumberSafe(pickFirstValue(item, ["id", "id_paket", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1);
+        if (itemId !== pkgId) return item;
+        return {
+          ...item,
+          active: nextActive,
+          is_active: nextActive,
+          status_aktif: nextActive ? 1 : 0
+        };
+      });
+      rootEl.dataset[attrKey] = JSON.stringify(updated);
+    }
+    showFlashMessage(`Status paket "${pkg.name}" diperbarui menjadi ${nextActive ? "Aktif" : "Nonaktif"}.`, "success");
     renderAdminBilling();
   }
 };
-
 window.deletePackage = function(pkgId) {
   const rootEl = document.getElementById("admin-billing-root");
   const rawBills = parseJsonAttr(rootEl, "bills", null) ?? parseJsonAttr(rootEl, "packages", null);
@@ -1648,7 +1703,6 @@ window.deletePackage = function(pkgId) {
   showFlashMessage("Paket billing berhasil dihapus.", "success");
   renderAdminBilling();
 };
-
 function renderAdminBilling() {
   const { zones, packages, eceran, transactions } = getResolvedBillingData();
   const zoneCardsEl = document.getElementById("admin-zone-cards");
@@ -1763,4 +1817,3 @@ function renderAdminBilling() {
   }
   ensureTableDeleteConfirms();
 }
-Analyzing

@@ -59,7 +59,7 @@ class Akun extends Authenticatable
     {
         $role = $this->id_akses;
         if ($role === 1) {
-            return ('admin.pc');
+            return ('admin.dashboard');
         } elseif ($role === 2) {
             return ('admin.billing');
         } elseif ($role === 3) {

@@ -14,7 +14,7 @@ class DashboardController extends Controller
      */
     public function index()
     {
-        $transaksi = Transaksi::all();
+        $transaksi = Transaksi::with('detailTransaksi', 'pelanggan')->latest('waktu_transaksi')->get();
         $akun = Akun::all();
         $paket = PaketBilling::all();
         return view('admin.dashboard', compact(['transaksi', 'akun', 'paket']));

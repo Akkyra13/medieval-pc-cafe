@@ -38,14 +38,10 @@ Route::middleware(['auth', 'role:3']) //checks if user is consumer
 
 
         Route::resource('beli-billing', BillingController::class)
-            ->only(['index'])->names([
-                'index' => 'user.billing',
-            ]);
+            ->only(['index'])->name('index', 'user.billing');
 
         Route::resource('beli-billing', TransaksiController::class)
-            ->only(['store'])->names([
-                'store' => 'user.billing.store',
-            ]);
+            ->only(['store'])->names('store', 'user.billing.store');
 
         // Route::get('/profile', function () {
         // })->name('user.profile');
@@ -85,7 +81,7 @@ Route::middleware(['auth', 'isAdmin']) //middleware check if user is logged in a
         });
 
         Route::resource('admin/dashboard', DashboardController::class)
-            ->only('index')->name('admin.dashboard');
+            ->only('index')->name('index', 'admin.dashboard');
 
         Route::resource('admin/manajemen-pc', PcController::class)
             ->except('show')->names([

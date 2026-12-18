@@ -6,8 +6,8 @@ Anggota Tim
 -----------------------
 | Nama | NIM | Job Desk |
 |:---|:---:|:---|
-| Jose Christian Medellu | 434251095 | <ul><li>Database</li> <li>Models</li> <li>ERD</li></ul>|
-| Aksara Dayka Danurdara | 434251096 | <ul><li>Back-end</li> <li>Git Repo</li> <li>Docker File</li></ul>|
+| Jose Christian Medellu | 434251095 | <ul><li>Database Migrations</li> <li>Models</li> <li>ERD</li></ul>|
+| Aksara Dayka Danurdara | 434251096 | <ul><li>Controllers</li> <li>Middleware</li> <li>Routes</li> <li>Git Repo</li> <li>Docker File</li></ul>|
 | Fahri Dwi Saputra | 434251105 | <ul><li>Front-end</li> </ul>|
 
 ERD
@@ -16,19 +16,20 @@ ERD
 Matriks Hak Akses
 --------------------------------------
 
->[!Important] Legenda
+>[!Important] Legenda  
 > o = dapat mengakses halaman  
 > x = tidak dapat mengakses
 
 | Page/Role | Guest | Customer | Kasir | Admin |
 |:---:|:---:|:---:|:---:|:---:|
+| Login | o | x | x | x |
 | Denah PC | o | o | x | x |
 | self Top Up Billing | x | o | x | x |
 | Account Profile | x | o | x | x |
 | Dashboard Admin | x | x | x | o |
 | Manajemen Akun | x | x | o | o |
-| Manajemen Billing | x | x | o | o |
-| Manajemen Paket | x | x | o | o |
+| Manajemen Paket Billing | x | x | o | o |
+| Manajemen PC | x | x | o | o |
 
 Daftar Data Master dan Transaksi
 ---------------------------------

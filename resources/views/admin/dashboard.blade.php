@@ -38,11 +38,6 @@ $recentPaket = $paketCollection->take(5);
             <h1 style="margin: 0;">Dashboard Admin</h1>
             <p class="muted" style="margin-top: 4px;">Ringkasan data transaksi, akun member, dan paket billing.</p>
         </div>
-        <div class="nav-group" style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <a href="{{ route('admin.pc') }}" class="btn btn-secondary btn-sm">Manajemen PC</a>
-            <a href="{{ route('admin.akun') }}" class="btn btn-secondary btn-sm">Manajemen Akun</a>
-            <a href="{{ route('admin.billing') }}" class="btn btn-primary btn-sm">Manajemen Billing</a>
-        </div>
     </div>
 
     <div class="stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">

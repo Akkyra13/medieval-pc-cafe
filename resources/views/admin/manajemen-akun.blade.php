@@ -231,8 +231,7 @@ if ($safe <= 0) {
                                 action="{{ route('admin.akun.destroy', $accId) }}"
                                 method="POST"
                                 style="display:inline-block; margin-left:4px;"
-                                data-confirm="Yakin ingin menghapus akun {{ $accUsername }}?"
-                                onsubmit="return confirm(this.dataset.confirm || 'Yakin ingin menghapus akun ini?');">
+                                data-confirm="Yakin ingin menghapus akun {{ $accUsername }}?">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-danger btn-sm" type="submit">Hapus</button>

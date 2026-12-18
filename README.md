@@ -16,6 +16,20 @@ ERD
 Matriks Hak Akses
 --------------------------------------
 
+>[!Important] Legenda
+> o = dapat mengakses halaman  
+> x = tidak dapat mengakses
+
+| Page/Role | Guest | Customer | Kasir | Admin |
+|:---:|:---:|:---:|:---:|:---:|
+| Denah PC | o | o | x | x |
+| self Top Up Billing | x | o | x | x |
+| Account Profile | x | o | x | x |
+| Dashboard Admin | x | x | x | o |
+| Manajemen Akun | x | x | o | o |
+| Manajemen Billing | x | x | o | o |
+| Manajemen Paket | x | x | o | o |
+
 Daftar Data Master dan Transaksi
 ---------------------------------
 
@@ -43,7 +57,7 @@ SESSION_DRIVER=file
 
 1. >git clone https://github.com/Akkyra13/medieval-pc-cafe
 
-2. > *masuk ke folder proyek*
+2. *masuk ke folder proyek*
 
 3. >sudo docker compose -f docker-compose.yml up -d --build
 

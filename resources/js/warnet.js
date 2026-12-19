@@ -868,7 +868,7 @@ function getCurrentSession() {
     cleanAttrRole ||
     cleanStoredRole ||
     (isAdminPage ? "admin" : "user");
-  const defaultFallback = role === "admin" ? "Admin" : "Guest";
+  const defaultFallback = role === "admin" ? "Admin" : (role === "kasir" ? "Kasir" : "Guest");
   const username =
     (attrUsername && !isEmptyPlaceholder(attrUsername) ? attrUsername : null) ||
     (storedUser && !isEmptyPlaceholder(storedUser) ? storedUser : null) ||
@@ -1096,11 +1096,15 @@ document.addEventListener("DOMContentLoaded", function() {
     const hasResolvedIdentity =
       (bladeUsername && !isEmptyPlaceholder(bladeUsername)) ||
       (sessionStorage.getItem("warnet_user") && !isEmptyPlaceholder(sessionStorage.getItem("warnet_user"))) ||
-      (sess.role === "admin");
+      ["admin", "kasir"].includes(sess.role);
     if (hasResolvedIdentity || !hasBladeText) {
-      sessInfo.textContent = sess.role === "admin"
-        ? `Admin (${sess.username})`
-        : `Member (${sess.username})`;
+      if (sess.role === "admin") {
+        sessInfo.textContent = `Admin (${sess.username})`;
+      } else if (sess.role === "kasir") {
+        sessInfo.textContent = `Kasir (${sess.username})`;
+      } else {
+        sessInfo.textContent = `Member (${sess.username})`;
+      }
     } else {
       sessInfo.textContent = initialSessText;
     }
@@ -1120,13 +1124,16 @@ document.addEventListener("DOMContentLoaded", function() {
     loginForm.addEventListener("submit", function(e) {
       const loginUserEl = document.getElementById("login-username");
       const username = loginUserEl ? loginUserEl.value.trim() : "";
-      const role = username.toLowerCase() === "admin" ? "admin" : "user";
+      const lowerUser = username.toLowerCase();
+      const role = lowerUser === "admin"
+        ? "admin"
+        : (lowerUser.includes("kasir") ? "kasir" : "user");
       if (username) sessionStorage.setItem("warnet_user", username);
       sessionStorage.setItem("warnet_role", role);
       if (!loginForm.getAttribute("action")) {
         e.preventDefault();
         showFlashMessage(`Login berhasil sebagai ${username || "member"}.`, "success");
-        window.location.href = role === "admin" ? "/admin/manajemen-pc" : "/denah-pc";
+        window.location.href = (role === "admin" || role === "kasir") ? "/admin/manajemen-pc" : "/denah-pc";
       }
     });
   }
@@ -1533,6 +1540,25 @@ function renderAdminPc() {
 function initAdminAccountPage() {
   const searchEl = document.getElementById("admin-account-search");
   if (searchEl) searchEl.addEventListener("input", renderAdminAccounts);
+  document.addEventListener("change", function (e) {
+    if (!e.target.classList || !e.target.classList.contains("topup-paket-select")) return;
+    const select = e.target;
+    const form = select.closest("form");
+    if (!form) return;
+    const selectedOption = select.options[select.selectedIndex];
+    const hoursInput = form.querySelector(".topup-hours-input");
+    const zonaSelect = form.querySelector('select[name="id_zona"]');
+    if (selectedOption && selectedOption.value) {
+      const hours = selectedOption.getAttribute("data-hours");
+      const zonaId = selectedOption.getAttribute("data-zona");
+      if (hoursInput && hours) {
+        hoursInput.value = hours;
+      }
+      if (zonaSelect && zonaId) {
+        zonaSelect.value = zonaId;
+      }
+    }
+  });
   renderAdminAccounts();
 }
 function renderAdminAccounts() {

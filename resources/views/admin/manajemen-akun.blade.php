@@ -6,6 +6,7 @@
 @php
 $usersList = $users ?? collect();
 $zonesList = $zones ?? collect();
+$billsList = $bills ?? collect();
 
 $ambilKuotaAkun = function ($acc, $zonaKeys, $idZona) {
 $zonaLower = array_map('strtolower', $zonaKeys);
@@ -92,11 +93,13 @@ if ($safe <= 0) {
     return $jam . 'j ' . str_pad((string) $sisa, 2, '0' , STR_PAD_LEFT) . 'm' ;
     };
     @endphp
+
     <main
     id="admin-account-root"
     class="container"
     data-users='@json($usersList)'
-    data-zones='@json($zonesList)'>
+    data-zones='@json($zonesList)'
+    data-bills='@json($billsList)'>
     <div class="section-header">
         <div>
             <div class="section-title">Manajemen Akun & Kuota Billing</div>
@@ -215,9 +218,27 @@ if ($safe <= 0) {
                                     <option value="3">Royalty</option>
                                     @endif
                                 </select>
+                                <select name="id_paket" class="form-control topup-paket-select" aria-label="Pilih paket billing" style="width:auto; max-width:190px;">
+                                    <option value="">Manual (isi jam)</option>
+                                    @foreach ($billsList as $bill)
+                                    @php
+                                    $pId = data_get($bill, 'id_paket', data_get($bill, 'id'));
+                                    $pName = data_get($bill, 'nama_paket', 'Paket');
+                                    $pZoneId = data_get($bill, 'id_zona');
+                                    $pDurasi = data_get($bill, 'durasi_jam', 0);
+                                    $pHarga = (int) data_get($bill, 'harga_paket', 0);
+                                    @endphp
+                                    <option
+                                        value="{{ $pId }}"
+                                        data-zona="{{ $pZoneId }}"
+                                        data-hours="{{ $pDurasi }}">
+                                        {{ $pName }} ({{ $pDurasi }}j - Rp{{ number_format($pHarga, 0, ',', '.') }})
+                                    </option>
+                                    @endforeach
+                                </select>
                                 <input
                                     name="hours"
-                                    class="form-control"
+                                    class="form-control topup-hours-input"
                                     type="number"
                                     min="1"
                                     value="2"

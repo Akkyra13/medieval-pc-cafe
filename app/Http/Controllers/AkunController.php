@@ -131,9 +131,9 @@ class AkunController extends Controller
         //
         //     SaldoWaktu::firstOrCreate($comb, ['sisa_waktu_menit' => 0]);
         //     SaldoWaktu::where($comb)->increment('sisa_waktu_menit', $duration);
-        });
-
-        return redirect()->route('admin.akun')->with('success', 'billing di tambahkan');
+        // });
+        //
+        // return redirect()->route('admin.akun')->with('success', 'billing di tambahkan');
     }
 
     /**

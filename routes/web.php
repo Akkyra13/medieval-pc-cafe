@@ -41,7 +41,7 @@ Route::middleware(['auth', 'role:3']) //checks if user is consumer
             ->only(['index'])->name('index', 'user.billing');
 
         Route::resource('beli-billing', TransaksiController::class)
-            ->only(['store'])->names('store', 'user.billing.store');
+            ->only(['store'])->name('store', 'user.billing.store');
 
         // Route::get('/profile', function () {
         // })->name('user.profile');

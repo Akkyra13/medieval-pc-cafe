@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Validation\Rule;
 use App\Models\PaketBilling;
 use App\Models\SaldoWaktu;
 use Illuminate\Http\Request;
@@ -12,10 +13,18 @@ use Illuminate\Support\Facades\Auth;
 
 class TransaksiController extends Controller
 {
+    protected const METHOD = [
+        'QRIS Dinamis',
+        'Virtual Account',
+        'Tunai Kasir',
+    ];
+
     protected function validated(Request $req): array
     {
         $d = [
-
+            'id_paket' => 'required|exists:paket_billing,id_paket',
+            'qty' => 'required|integer|min:1|max:10',
+            'payment_method' => ['required', Rule::in(self::METHOD)],
         ];
 
         return $req->validate($d);
@@ -44,31 +53,33 @@ class TransaksiController extends Controller
         $data = $this->validated($request);
 
         $paket = PaketBilling::findOrFail($data['id_paket']);
-        $comb = ['id_akun' => Auth::id(), 'id_zona' => $bill->id_zona];
-        $duration = $paket->durasi_jam * 60;
+        $comb = ['id_akun' => Auth::id(), 'id_zona' => $paket->id_zona];
+        $duration = ($paket->durasi_jam * 60) * $data['qty'];
+        $price = $paket->harga_paket * $data['qty'];
 
-        DB::transaction(function () use ($data, $paket, $duration) {
-            $trx = Transaksi::create([
+        DB::transaction(function () use ($data, $duration, $price, $comb) {
+            $id = DB::table('transaksi')->insertGetId([
                 'id_akun_pelanggan' => Auth::id(),
                 'id_akun_kasir' => null,
                 'waktu_transaksi' => now(),
-                'total_bayar' => $paket->harga_paket,
-                'metode_pembayaran' => $data['metode_pembayaran'],
-            ]);
+                'total_bayar' => $price,
+                'metode_pembayaran' => $data['payment_method'],
+                'status_pembayaran' => 'pending',
+            ], 'id_transaksi');
 
-            $trx->detailtransaksi()->create([
-                'id_transaksi' =>
-                'id_paket',
-                'qty',
-                'durasi_beli_menit',
-                'subtotal_harga',
+            DetailTransaksi::create([
+                'id_transaksi' => $id,
+                'id_paket' => $data['id_paket'],
+                'qty' => $data['qty'],
+                'durasi_beli_menit' => $duration,
+                'subtotal_harga' => $price,
             ]);
 
             SaldoWaktu::firstOrCreate($comb, ['sisa_waktu_menit' => 0]);
-            SaldoWaktu::where($key)->increment('sisa_waktu_menit', $duration);
+            SaldoWaktu::where($comb)->increment('sisa_waktu_menit', $duration);
 
         });
-        return redirect()->route('user.billing')->with('success', 'Billing di tambahkan');
+        return redirect()->route('user.profile')->with('success', 'Billing di tambahkan');
     }
 
     /**

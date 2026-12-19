@@ -37,8 +37,8 @@ Matriks Hak Akses
 | Account Profile | x | o | x | x |
 | Dashboard Admin | x | x | x | o |
 | Manajemen Akun | x | x | o | o |
-| Manajemen Paket Billing | x | x | o | o |
 | Manajemen PC | x | x | o | o |
+| Manajemen Paket Billing | x | x | x | o |
 
 Daftar Data Master dan Transaksi
 ---------------------------------

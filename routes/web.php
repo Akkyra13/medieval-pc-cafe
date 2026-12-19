@@ -56,13 +56,22 @@ Route::middleware(['auth', 'role:3']) //checks if user is consumer
 Route::middleware(['auth', 'role:1,2']) // checks for cashier and admin users
     ->group(function () {
 
-        Route::resource('/admin/manajemen-billing', BillingController::class)
+        Route::resource('admin/manajemen-akun', AkunController::class)
             ->names([
-            'index' => 'admin.billing',
-            'store' => 'admin.billing.store',
-            'update' => 'admin.billing.update',
-            'destroy' => 'admin.billing.destroy',
-        ]);
+                'index' => 'admin.akun',
+                'show' => 'admin.akun.topup',
+                'update' => 'admin.akun.update',
+                'store' => 'admin.akun.store',
+                'destroy' => 'admin.akun.destroy',
+            ]);
+
+        Route::resource('admin/manajemen-pc', PcController::class)
+            ->except('show')->names([
+                'index' => 'admin.pc',
+                'update' => 'admin.pc.update',
+                'store' => 'admin.pc.store',
+                'destroy' => 'admin.pc.destroy',
+            ]);
 
         // Route::get('/admin/manajemen-billing', function () {
         //     return view('admin.manajemen-billing');
@@ -83,26 +92,18 @@ Route::middleware(['auth', 'isAdmin']) //middleware check if user is logged in a
         Route::resource('admin/dashboard', DashboardController::class)
             ->only('index')->name('index', 'admin.dashboard');
 
-        Route::resource('admin/manajemen-pc', PcController::class)
-            ->except('show')->names([
-                'index' => 'admin.pc',
-                'update' => 'admin.pc.update',
-                'store' => 'admin.pc.store',
-                'destroy' => 'admin.pc.destroy',
-            ]);
 
         // Route::get('/admin/manajemen-pc', function () {
         //     return view('admin.manajemen-pc');
         // })->name('admin.pc');
 
-        Route::resource('admin/manajemen-akun', AkunController::class)
+        Route::resource('/admin/manajemen-billing', BillingController::class)
             ->names([
-                'index' => 'admin.akun',
-                'show' => 'admin.akun.topup',
-                'update' => 'admin.akun.update',
-                'store' => 'admin.akun.store',
-                'destroy' => 'admin.akun.destroy',
-            ]);
+            'index' => 'admin.billing',
+            'store' => 'admin.billing.store',
+            'update' => 'admin.billing.update',
+            'destroy' => 'admin.billing.destroy',
+        ]);
 
         // Route::get('/admin/manajemen-akun', function () {
         //     return view('admin.manajemen-akun');

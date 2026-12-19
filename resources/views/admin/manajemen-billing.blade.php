@@ -9,6 +9,12 @@ $eceranList = $eceran ?? collect();
 $zonesList = $zones ?? collect();
 $transactionsList = $transactions ?? ($transaksi ?? ($riwayatTransaksi ?? collect()));
 $accountsList = $user ?? ($users ?? ($accounts ?? ($akunPelanggan ?? collect())));
+$storePackageUrl = \Illuminate\Support\Facades\Route::has('admin.billing.store')
+? route('admin.billing.store')
+: (\Illuminate\Support\Facades\Route::has('admin.paket.store') ? route('admin.paket.store') : '');
+$destroyPackageUrlTemplate = \Illuminate\Support\Facades\Route::has('admin.billing.destroy')
+? route('admin.billing.destroy', ['manajemen_billing' => '__ID__'])
+: '';
 @endphp
 <main
     id="admin-billing-root"
@@ -17,12 +23,19 @@ $accountsList = $user ?? ($users ?? ($accounts ?? ($akunPelanggan ?? collect()))
     data-eceran='@json($eceranList)'
     data-zones='@json($zonesList)'
     data-transactions='@json($transactionsList)'
-    data-accounts='@json($accountsList)'>
+    data-accounts='@json($accountsList)'
+    @if($storePackageUrl)
+    data-store-package-url="{{ $storePackageUrl }}"
+    @endif
+    @if($destroyPackageUrlTemplate)
+    data-destroy-package-url-template="{{ $destroyPackageUrlTemplate }}"
+    @endif>
     <div class="section-header">
         <div>
             <div class="section-title">Manajemen Zona, Tarif & Paket Billing</div>
             <div class="section-sub">Kelola tarif per jam tiap zona, paket durasi, dan pantau transaksi masuk</div>
         </div>
+        <button class="btn btn-primary btn-sm" type="button" onclick="openAddPackageModal()">+ Tambah Paket</button>
     </div>
 
     <div id="admin-zone-cards" class="grid-3"></div>
@@ -45,7 +58,10 @@ $accountsList = $user ?? ($users ?? ($accounts ?? ($akunPelanggan ?? collect()))
     </div>
 
     <div class="card mt-16">
-        <h3 style="margin-bottom:12px;">Daftar Paket Billing</h3>
+        <div class="row-between" style="margin-bottom:12px;">
+            <h3 style="margin:0;">Daftar Paket Billing</h3>
+            <span class="muted">Format tabel</span>
+        </div>
         <div class="table-wrap">
             <table>
                 <thead>

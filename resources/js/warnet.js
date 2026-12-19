@@ -995,11 +995,15 @@ document.addEventListener("submit", function(event) {
     isDeleteSubmitter ||
     (methodInput && String(methodInput.value).toUpperCase() === "DELETE");
   if (isDeleteForm) {
-    const msg = isDeleteSubmitter ? getDeleteConfirmMessage(submitter) : getDeleteConfirmMessage(form);
-    if (!window.confirm(msg)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
+    if (form.dataset.confirmHandled === "1") {
+      delete form.dataset.confirmHandled;
+    } else {
+      const msg = isDeleteSubmitter ? getDeleteConfirmMessage(submitter) : getDeleteConfirmMessage(form);
+      if (!window.confirm(msg)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
     }
   }
   if (event.defaultPrevented) return;
@@ -1027,6 +1031,14 @@ document.addEventListener("click", function(event) {
   if (!window.confirm(msg)) {
     event.preventDefault();
     event.stopImmediatePropagation();
+    return;
+  }
+  const formEl = trigger.closest ? trigger.closest("form") : null;
+  if (formEl) {
+    formEl.dataset.confirmHandled = "1";
+    setTimeout(() => {
+      if (formEl && formEl.dataset) delete formEl.dataset.confirmHandled;
+    }, 1000);
   }
 }, true);
 function ensureTableDeleteConfirms() {
@@ -1152,9 +1164,18 @@ function initDenahPage() {
 function getStatusBadgeClass(statusText) {
   const st = String(statusText || "").trim().toLowerCase();
   if (st.includes("tersedia") || st.includes("kosong")) return "badge-green";
-  if (st.includes("digunakan") || st.includes("terpakai") || st.includes("aktif") || st.includes("terkunci")) return "badge-blue";
+  if (st.includes("terkunci") || st.includes("locked")) return "badge-amber";
+  if (st.includes("digunakan") || st.includes("terpakai") || st.includes("aktif")) return "badge-blue";
   if (st.includes("maintenance") || st.includes("rusak") || st.includes("perbaikan")) return "badge-red";
   return "badge-secondary";
+}
+function getPcCardStatusClass(statusText) {
+  const st = String(statusText || "").trim().toLowerCase();
+  if (st.includes("tersedia") || st.includes("kosong")) return "pc-status-available";
+  if (st.includes("terkunci") || st.includes("locked")) return "pc-status-locked";
+  if (st.includes("digunakan") || st.includes("terpakai") || st.includes("aktif")) return "pc-status-occupied";
+  if (st.includes("maintenance") || st.includes("rusak") || st.includes("perbaikan")) return "pc-status-maintenance";
+  return "pc-status-unknown";
 }
 function renderDenah() {
   const { pcs } = getResolvedDenahData();
@@ -1193,8 +1214,9 @@ function renderDenah() {
         const zone = getZoneById(pc.zoneId);
         const displayStatus = !isEmptyPlaceholder(pc.status) ? pc.status : EMPTY_DATA_TEXT;
         const badgeClass = getStatusBadgeClass(displayStatus);
+        const cardStatusClass = getPcCardStatusClass(displayStatus);
         return `
-          <div class="pc-card">
+          <div class="pc-card ${cardStatusClass}">
             <div class="pc-top">
               <span>${!isEmptyPlaceholder(zone?.name) ? zone.name : EMPTY_DATA_TEXT}</span>
               <span class="badge ${badgeClass}">${displayStatus}</span>

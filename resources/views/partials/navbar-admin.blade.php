@@ -22,11 +22,18 @@
         </a>
     </div>
 
-    <div class="nav-right">
+    <div class="nav-right" style="display: flex; align-items: center; gap: 10px;">
         <span id="session-info"
             data-auth-username="{{ auth()->user()->username ?? '' }}"
             data-auth-role="admin">
             Admin ({{ auth()->user()->username ?? 'Admin' }})
         </span>
+
+        <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: inline; margin: 0;">
+            @csrf
+            <button id="logout-btn" type="submit" class="btn btn-danger btn-sm">
+                Logout
+            </button>
+        </form>
     </div>
 </nav>

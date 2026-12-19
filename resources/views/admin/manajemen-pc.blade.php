@@ -12,19 +12,19 @@ $pcsCollection = $pcsList instanceof \Illuminate\Support\Collection ? $pcsList :
 $pcStatsData = $jumlPc ?? [
 'total' => $pcsCollection->count(),
 'occupied' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'O')->count(),
-'maintenace' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'M')->count(),
+'maintenance' => $pcsCollection->filter(fn($item) => in_array(strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))), ['M', 'MAINTENANCE', 'MAINTENACE'], true))->count(),
 'available' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'A')->count(),
 ];
 
 $totalPc = (int) data_get($pcStatsData, 'total', $pcsCollection->count());
 $occupiedPc = (int) data_get($pcStatsData, 'occupied', 0);
-$maintenancePc = (int) data_get($pcStatsData, 'maintenace', data_get($pcStatsData, 'maintenance', 0));
+$maintenancePc = (int) data_get($pcStatsData, 'maintenance', data_get($pcStatsData, 'maintenace', 0));
 $availablePc = (int) data_get($pcStatsData, 'available', 0);
 
 $statusMap = [
-'O' => 'Occupied',
 'A' => 'Available',
-'M' => 'Maintenace',
+'O' => 'Occupied',
+'M' => 'Maintenance',
 ];
 
 $statusOptions = array_keys($statusMap);
@@ -38,7 +38,7 @@ return $statusMap[$key];
 return match (strtolower(trim((string) $rawStatus))) {
 'occupied', 'digunakan', 'terkunci' => 'Occupied',
 'available', 'tersedia' => 'Available',
-'maintenance', 'maintenace' => 'Maintenace',
+'maintenance', 'maintenace' => 'Maintenance',
 default => 'Available',
 };
 };
@@ -170,7 +170,7 @@ return '-';
             <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $occupiedPc }}</div>
         </div>
         <div class="card">
-            <div class="muted">Maintenace</div>
+            <div class="muted">Maintenance</div>
             <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $maintenancePc }}</div>
         </div>
     </div>
@@ -181,13 +181,13 @@ return '-';
             @csrf
             <div class="grid-4">
                 <div class="form-group">
-                    <label for="pc-id-input">ID PC</label>
+                    <label for="pc-id-input">ID / Kode PC</label>
                     <input id="pc-id-input" name="id_pc" class="form-control" type="text" placeholder="PC-07" value="{{ old('id_pc') }}" required>
-                    @error('id_pc') <small>{{ $message }}</small> @enderror
+                    @error('id_pc') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
                     <label for="pc-zone-input">Zona</label>
-                    <select id="pc-zone-input" name="id_zona" class="form-control">
+                    <select id="pc-zone-input" name="id_zona" class="form-control" required>
                         @if (count($zonesList) > 0)
                         @foreach ($zonesList as $zone)
                         @php
@@ -202,23 +202,23 @@ return '-';
                         <option value="3" {{ old('id_zona') == '3' ? 'selected' : '' }}>Royalty</option>
                         @endif
                     </select>
-                    @error('id_zona') <small>{{ $message }}</small> @enderror
+                    @error('id_zona') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
                     <label for="pc-ip-input">IP Address</label>
                     <input id="pc-ip-input" name="ip_address" class="form-control" type="text" placeholder="192.168.1.107" value="{{ old('ip_address') }}" required>
-                    @error('ip_address') <small>{{ $message }}</small> @enderror
+                    @error('ip_address') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
                     <label for="pc-status-input">Status</label>
-                    <select id="pc-status-input" name="status_pc" class="form-control">
+                    <select id="pc-status-input" name="status_pc" class="form-control" required>
                         @foreach ($statusOptions as $stCode)
-                        <option value="{{ $stCode }}" {{ strtoupper((string) old('status_pc', old('status'))) === $stCode ? 'selected' : '' }}>
+                        <option value="{{ $stCode }}" {{ strtoupper((string) old('status_pc', old('status', 'A'))) === $stCode ? 'selected' : '' }}>
                             {{ $statusMap[$stCode] }}
                         </option>
                         @endforeach
                     </select>
-                    @error('status_pc') <small>{{ $message }}</small> @enderror
+                    @error('status_pc') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
             </div>
             <button class="btn btn-primary btn-sm" type="submit">+ Simpan PC</button>
@@ -240,6 +240,7 @@ return '-';
             <table>
                 <thead>
                     <tr>
+                        <th>PC</th>
                         <th>Zona</th>
                         <th>Status</th>
                         <th>User Aktif</th>
@@ -251,11 +252,12 @@ return '-';
                     @php
                     $pcId = data_get($pc, 'id_pc', data_get($pc, 'id'));
                     $pcZoneName = data_get($pc, 'nama_zona', data_get($pc, 'zone.nama_zona', data_get($pc, 'zone.name', data_get($pc, 'id_zona', data_get($pc, 'zoneId', 1)))));
-                    $rawPcStatus = data_get($pc, 'status', data_get($pc, 'status_pc', 'A'));
+                    $rawPcStatus = data_get($pc, 'status_pc', data_get($pc, 'status', 'A'));
                     $pcStatusLabel = $formatPcStatus($rawPcStatus);
                     $pcUser = $resolvePcUser($pc, $pcId, $rawPcStatus);
                     @endphp
-                    <tr>
+                    <tr data-status="{{ $pcStatusLabel }}">
+                        <td>{{ $pcId }}</td>
                         <td>{{ $pcZoneName }}</td>
                         <td>{{ $pcStatusLabel }}</td>
                         <td>{{ $pcUser }}</td>
@@ -279,8 +281,7 @@ return '-';
                                 action="{{ route('admin.pc.destroy', $pcId) }}"
                                 method="POST"
                                 style="display:inline-block; margin-left:4px;"
-                                data-confirm="Yakin ingin menghapus PC {{ $pcId }}?"
-                                onsubmit="return confirm(this.dataset.confirm || 'Yakin ingin menghapus data ini?');">
+                                data-confirm="Yakin ingin menghapus PC {{ $pcId }}?">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-danger btn-sm" type="submit">Hapus</button>

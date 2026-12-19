@@ -48,7 +48,7 @@ class PcController extends Controller
             'available' => $pcs->where('status_pc', 'A')->count(),
             ];
 
-        if (Auth::check() && Auth::user()->id_akses === 1) {
+        if (Auth::check() && Auth::user()->id_akses !== 3) {
             $output = view('admin.manajemen-pc', compact(['pcs', 'zones', 'sessions', 'status', 'jumlPc']));
         } else {
             $output = view('user.denah-pc', compact(['pcs', 'zones', 'status']));

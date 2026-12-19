@@ -5,6 +5,11 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Akun;
 use App\Models\Zona;
+use App\Models\PaketBilling;
+use App\Models\SaldoWaktu;
+use App\Models\DetailTransaksi;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -94,12 +99,60 @@ class AkunController extends Controller
         return redirect()->route('admin.akun')->with('success', 'perubahan disimpan');
     }
 
+    // ni belum jadi. aldsjfio4jfsdjfewiof masih butuh paketan
+    public function topup(Request $request, string $id)
+    {
+        // $data = request->validate([
+        //     'id_zona' => 'required|exists:zona,id_zona',
+        //     'hours' => 'required|integer|min:1|',
+        // ]);
+        //
+        // $comb = ['id_akun' => $id, 'id_zona' => $paket->id_zona];
+        // $duration = 60 * $data['hours'];
+        // $price = $paket->harga_paket * $data['hours'];
+        //
+        // DB::transaction(function () use ($data, $duration, $price, $comb) {
+        //     $id = DB::table('transaksi')->insertGetId([
+        //         'id_akun_pelanggan' => Auth::id(),
+        //         'id_akun_kasir' => null,
+        //         'waktu_transaksi' => now(),
+        //         'total_bayar' => $price,
+        //         'metode_pembayaran' => 'Tunai Kasir',
+        //         'status_pembayaran' => 'pending',
+        //     ], 'id_transaksi');
+        //
+        //     DetailTransaksi::create([
+        //         'id_transaksi' => $id,
+        //         'id_paket' => $data['id_paket'],
+        //         'qty' => $data['qty'],
+        //         'durasi_beli_menit' => $duration,
+        //         'subtotal_harga' => $price,
+        //     ]);
+        //
+        //     SaldoWaktu::firstOrCreate($comb, ['sisa_waktu_menit' => 0]);
+        //     SaldoWaktu::where($comb)->increment('sisa_waktu_menit', $duration);
+        });
+
+        return redirect()->route('admin.akun')->with('success', 'billing di tambahkan');
+    }
+
     /**
      * Remove the specified resource from storage.
      */
     public function destroy(string $id)
     {
-        Akun::findOrFail($id)->delete();
-        return redirect()->route('admin.akun')->with('success', 'akun dihapus');
+        $admin = Akun::where('id_akses', 1)->count();
+        $role = Akun::where('id_akun', $id)->value('id_akses');
+
+        if (Auth::id() === (int)$id) {
+            return redirect()->route('admin.akun')->with('error', 'tidak bisa menghapus akun sendiri. tolong hubungi admin');
+        }
+
+        if ($admin <= 1 && (int)$role === 1) {
+            return redirect()->route('admin.akun')->with('error', 'akun admin terakhir tidak dapat di hapus');
+        } else {
+            Akun::findOrFail($id)->delete();
+            return redirect()->route('admin.akun')->with('success', 'akun dihapus');
+        }
     }
 }

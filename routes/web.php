@@ -56,10 +56,12 @@ Route::middleware(['auth', 'role:3']) //checks if user is consumer
 Route::middleware(['auth', 'role:1,2']) // checks for cashier and admin users
     ->group(function () {
 
+        Route::post('admin/manajemen-akun/{id}/topup', [AkunController::class, 'topup'])
+            ->name('admin.akun.topup');
+
         Route::resource('admin/manajemen-akun', AkunController::class)
             ->names([
                 'index' => 'admin.akun',
-                'show' => 'admin.akun.topup',
                 'update' => 'admin.akun.update',
                 'store' => 'admin.akun.store',
                 'destroy' => 'admin.akun.destroy',

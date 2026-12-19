@@ -61,7 +61,7 @@ class Akun extends Authenticatable
         if ($role === 1) {
             return ('admin.dashboard');
         } elseif ($role === 2) {
-            return ('admin.billing');
+            return ('admin.pc');
         } elseif ($role === 3) {
             return ('user.profile');
         } else {

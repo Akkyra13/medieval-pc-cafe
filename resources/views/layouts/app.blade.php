@@ -13,13 +13,13 @@
     @php
     $user = auth()->user();
     $rawRole = data_get($user, 'role')
-        ?? data_get($user, 'id_role')
-        ?? data_get($user, 'id_akses');
+    ?? data_get($user, 'id_role')
+    ?? data_get($user, 'id_akses');
 
     $roleId = is_numeric($rawRole) ? (int) $rawRole : 0;
     $roleText = strtolower((string) (
-        (!is_numeric($rawRole) ? $rawRole : '')
-        ?: (data_get($user, 'akses.nama_akses') ?? data_get($user, 'hakAkses.nama_akses') ?? '')
+    (!is_numeric($rawRole) ? $rawRole : '')
+    ?: (data_get($user, 'akses.nama_akses') ?? data_get($user, 'hakAkses.nama_akses') ?? '')
     ));
 
     $isAdmin = $roleId === 1 || str_contains($roleText, 'admin');
@@ -29,7 +29,12 @@
     @if (!$user || request()->routeIs('login') || request()->is('login'))
     @includeIf('partials.navbar-login')
     @elseif ($isAdmin || $isKasir)
-    @includeIf('partials.navbar-admin', ['hideBillingNav' => $isKasir])
+    @includeIf('partials.navbar-admin', [
+    'hideBillingNav' => $isKasir,
+    'hideDashboardNav' => $isKasir,
+    'isKasir' => $isKasir,
+    'isAdmin' => $isAdmin,
+    ])
     @else
     @includeIf('partials.navbar-user')
     @endif

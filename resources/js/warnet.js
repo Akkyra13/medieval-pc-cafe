@@ -3,6 +3,9 @@ const warnetStore = {
   onlyAvailable: false,
   selectedZoneId: 1,
   selectedPackageId: 2,
+  billingMode: "paket",
+  selectedEceranZoneId: 1,
+  eceranHours: 1,
   customHours: 3,
   useCustomHours: false,
   quantity: 1,
@@ -649,6 +652,7 @@ function normalizeTransactions(rawTx, allowFallback = false) {
       ? parseNumberSafe(amountVal, null)
       : null;
     const qtyTx = parseNumberSafe(pickFirstValue(t, ["qty", "quantity", "jumlah", "kuantitas"], 1), 1);
+    const modeTx = String(pickFirstValue(t, ["mode", "tipe_pembelian", "jenis_pembelian"], "")).toLowerCase();
     let builtLabel = directLabel;
     if (!builtLabel || isEmptyPlaceholder(builtLabel)) {
       const matchedPkgId = parseNumberSafe(
@@ -658,7 +662,7 @@ function normalizeTransactions(rawTx, allowFallback = false) {
       let matchedPkg = Number.isFinite(matchedPkgId)
         ? packages.find(p => Number(p.id) === Number(matchedPkgId))
         : null;
-      if (!matchedPkg && parsedAmount !== null && parsedAmount > 0) {
+      if (!matchedPkg && parsedAmount !== null && parsedAmount > 0 && modeTx !== "eceran") {
         matchedPkg = packages.find(p => p.price !== null && Number(p.price) === Number(parsedAmount)) || null;
       }
       const matchedZoneId = parseNumberSafe(
@@ -683,17 +687,19 @@ function normalizeTransactions(rawTx, allowFallback = false) {
           "bill.zona"
         ], !isEmptyPlaceholder(matchedZone?.name) ? (matchedZone?.name || "") : "")
       );
-      const pkgName = extractTextFromCandidate(
-        pickFirstValue(t, [
-          "nama_paket",
-          "nama_bill",
-          "paket",
-          "paket_billing",
-          "paketBilling",
-          "bill",
-          "billing"
-        ], !isEmptyPlaceholder(matchedPkg?.name) ? (matchedPkg?.name || "") : "")
-      );
+      const pkgName = modeTx === "eceran"
+        ? "Eceran"
+        : extractTextFromCandidate(
+            pickFirstValue(t, [
+              "nama_paket",
+              "nama_bill",
+              "paket",
+              "paket_billing",
+              "paketBilling",
+              "bill",
+              "billing"
+            ], !isEmptyPlaceholder(matchedPkg?.name) ? (matchedPkg?.name || "") : "")
+          );
       const durasiJam = extractTextFromCandidate(
         pickFirstValue(t, [
           "durasi_jam",
@@ -1138,7 +1144,7 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
   if (document.getElementById("denah-grid")) initDenahPage();
-  if (document.getElementById("billing-packages")) initBillingPage();
+  if (document.getElementById("billing-packages") || document.getElementById("billing-page-root")) initBillingPage();
   if (document.getElementById("quota-commoner")) initProfilePage();
   if (document.getElementById("admin-pc-body")) initAdminPcPage();
   if (document.getElementById("admin-account-body")) initAdminAccountPage();
@@ -1247,8 +1253,40 @@ function getBillingQuantity() {
   const qty = parseInt(warnetStore.quantity || 1, 10);
   return Number.isFinite(qty) && qty >= 1 ? qty : 1;
 }
+function getEceranHours() {
+  const hoursInput = document.getElementById("eceran-hours-input");
+  const raw = hoursInput ? hoursInput.value : warnetStore.eceranHours;
+  const hrs = parseInt(raw || 1, 10);
+  return Number.isFinite(hrs) && hrs >= 1 ? hrs : 1;
+}
 function getOrderDetails() {
   const { zones, packages } = getResolvedBillingData();
+  const qty = getBillingQuantity();
+  if (warnetStore.billingMode === "eceran") {
+    const hours = getEceranHours();
+    const zone =
+      zones.find(z => Number(z.id) === Number(warnetStore.selectedEceranZoneId)) ||
+      zones[0] ||
+      warnetStore.zones[0];
+    const zoneName = !isEmptyPlaceholder(zone?.name) ? zone.name : EMPTY_DATA_TEXT;
+    const ratePerHour = zone?.ratePerHour !== null && zone?.ratePerHour !== undefined
+      ? Math.max(0, Number(zone.ratePerHour))
+      : 0;
+    const total = ratePerHour * hours * qty;
+    return {
+      mode: "eceran",
+      zoneId: zone?.id ?? "",
+      zoneName,
+      pkg: null,
+      hours,
+      qty,
+      unitPrice: ratePerHour,
+      unitPriceLabel: `${formatRupiah(ratePerHour)} / jam`,
+      label: `Eceran ${hours} Jam`,
+      total,
+      minutes: hours * 60 * qty
+    };
+  }
   const activePkgs = packages.filter(p => p.active);
   const pkg =
     activePkgs.find(p => p.id === Number(warnetStore.selectedPackageId)) ||
@@ -1262,29 +1300,78 @@ function getOrderDetails() {
   const zoneName = !isEmptyPlaceholder(matchedZone?.name)
     ? matchedZone.name
     : (!isEmptyPlaceholder(pkg?.zoneName) ? pkg.zoneName : EMPTY_DATA_TEXT);
-  const qty = getBillingQuantity();
   const pkgHours = Math.max(1, parseNumberSafe(pkg?.hours, 1));
   const unitPrice = resolvePackagePrice(pkg, matchedZone) ?? 0;
   return {
+    mode: "paket",
     zoneId: matchedZone?.id ?? pkg?.zoneId ?? "",
     zoneName,
     pkg,
+    hours: pkgHours,
     qty,
     unitPrice,
+    unitPriceLabel: formatRupiah(unitPrice),
     label: pkg ? `${pkg.name} (${pkgHours} Jam)` : EMPTY_DATA_TEXT,
     total: unitPrice * qty,
     minutes: pkgHours * 60 * qty
   };
 }
+window.setBillingMode = function(mode) {
+  warnetStore.billingMode = mode === "eceran" ? "eceran" : "paket";
+  const paketSec = document.getElementById("billing-paket-section");
+  const eceranSec = document.getElementById("billing-eceran-section");
+  const modePaketBtn = document.getElementById("mode-paket-btn");
+  const modeEceranBtn = document.getElementById("mode-eceran-btn");
+  const modeInput = document.getElementById("billing-mode");
+  if (paketSec) paketSec.style.display = warnetStore.billingMode === "paket" ? "" : "none";
+  if (eceranSec) eceranSec.style.display = warnetStore.billingMode === "eceran" ? "" : "none";
+  if (modeInput) modeInput.value = warnetStore.billingMode;
+  modePaketBtn?.classList.toggle("btn-primary", warnetStore.billingMode === "paket");
+  modePaketBtn?.classList.toggle("btn-secondary", warnetStore.billingMode !== "paket");
+  modeEceranBtn?.classList.toggle("btn-primary", warnetStore.billingMode === "eceran");
+  modeEceranBtn?.classList.toggle("btn-secondary", warnetStore.billingMode !== "eceran");
+  if (warnetStore.billingMode === "eceran") {
+    const firstCard = document.querySelector(".eceran-zone-card");
+    const activeCard =
+      document.querySelector(`.eceran-zone-card[data-zone-id="${warnetStore.selectedEceranZoneId}"]`) ||
+      firstCard;
+    if (activeCard) {
+      window.selectEceranZone(activeCard);
+      return;
+    }
+  }
+  renderBilling();
+};
+window.selectEceranZone = function(el) {
+  if (!el) return;
+  document.querySelectorAll(".eceran-zone-card").forEach(c => c.classList.remove("active"));
+  el.classList.add("active");
+  warnetStore.billingMode = "eceran";
+  warnetStore.selectedEceranZoneId = parseNumberSafe(el.dataset.zoneId, 1);
+  renderBilling();
+};
+window.recalcBillingSummary = function() {
+  warnetStore.eceranHours = getEceranHours();
+  const qtyInput = document.getElementById("billing-qty-input");
+  if (qtyInput) {
+    const qty = parseInt(qtyInput.value || 1, 10);
+    warnetStore.quantity = Number.isFinite(qty) && qty >= 1 ? qty : 1;
+  }
+  syncBillingHiddenInputs();
+  updateBillingSummaryText();
+};
 function initBillingPage() {
   const rootEl = document.getElementById("billing-page-root");
-  const { packages } = getResolvedBillingData();
+  const { zones, packages } = getResolvedBillingData();
   const activePkgs = packages.filter(p => p.active);
   const initialPkgId = parseNumberSafe(rootEl?.dataset?.selectedPackage, NaN);
   if (Number.isFinite(initialPkgId) && activePkgs.some(p => p.id === initialPkgId)) {
     warnetStore.selectedPackageId = initialPkgId;
   } else if (activePkgs.length > 0 && !activePkgs.some(p => p.id === Number(warnetStore.selectedPackageId))) {
     warnetStore.selectedPackageId = activePkgs[0].id;
+  }
+  if (zones.length > 0 && !zones.some(z => Number(z.id) === Number(warnetStore.selectedEceranZoneId))) {
+    warnetStore.selectedEceranZoneId = zones[0].id;
   }
   const qtyInput = document.getElementById("billing-qty-input");
   const initialQty = parseInt(qtyInput?.value || rootEl?.dataset?.qty || warnetStore.quantity || 1, 10);
@@ -1333,13 +1420,17 @@ function initBillingPage() {
 }
 function syncBillingHiddenInputs() {
   const order = getOrderDetails();
+  const modeInput = document.getElementById("billing-mode");
   const zoneInput = document.getElementById("billing-zone-id");
   const pkgInput = document.getElementById("billing-package-id");
+  const hoursInput = document.getElementById("billing-hours-hidden");
   const qtyHiddenInput = document.getElementById("billing-qty-hidden");
   const quantityHiddenInput = document.getElementById("billing-quantity-hidden");
   const totalInput = document.getElementById("billing-total-price");
+  if (modeInput) modeInput.value = order.mode;
   if (zoneInput) zoneInput.value = order.zoneId;
-  if (pkgInput) pkgInput.value = order.pkg ? order.pkg.id : "";
+  if (pkgInput) pkgInput.value = order.mode === "eceran" ? "" : (order.pkg ? order.pkg.id : "");
+  if (hoursInput) hoursInput.value = order.mode === "eceran" ? order.hours : 0;
   if (qtyHiddenInput) qtyHiddenInput.value = order.qty;
   if (quantityHiddenInput) quantityHiddenInput.value = order.qty;
   if (totalInput) totalInput.value = order.total;
@@ -1352,7 +1443,7 @@ function updateBillingSummaryText() {
   const sumTotalEl = document.getElementById("summary-total");
   if (sumPkgEl) sumPkgEl.textContent = order.label;
   if (sumZoneEl) sumZoneEl.textContent = order.zoneName;
-  if (sumUnitEl) sumUnitEl.textContent = formatRupiah(order.unitPrice);
+  if (sumUnitEl) sumUnitEl.textContent = order.unitPriceLabel;
   if (sumTotalEl) sumTotalEl.textContent = `${formatRupiah(order.total)} (${order.qty}x)`;
 }
 function renderBilling() {
@@ -1364,7 +1455,7 @@ function renderBilling() {
       pkgsEl.innerHTML = `<div class="card"><div class="muted">${EMPTY_DATA_TEXT}</div></div>`;
     } else {
       pkgsEl.innerHTML = activePkgs.map(p => {
-        const isSelected = p.id === Number(warnetStore.selectedPackageId);
+        const isSelected = warnetStore.billingMode === "paket" && p.id === Number(warnetStore.selectedPackageId);
         const matchedZone = zones.find(z => Number(z.id) === Number(p.zoneId)) || null;
         const zoneBadge = !isEmptyPlaceholder(matchedZone?.name)
           ? matchedZone.name
@@ -1386,9 +1477,27 @@ function renderBilling() {
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(getBillingQuantity());
   }
+  const hoursInput = document.getElementById("eceran-hours-input");
+  if (hoursInput && document.activeElement !== hoursInput) {
+    hoursInput.value = String(getEceranHours());
+  }
+  document.querySelectorAll(".eceran-zone-card").forEach(card => {
+    card.classList.toggle("active", Number(card.dataset.zoneId) === Number(warnetStore.selectedEceranZoneId));
+  });
   document.querySelectorAll("[data-select-pkg]").forEach(el => {
     el.addEventListener("click", () => {
+      warnetStore.billingMode = "paket";
       warnetStore.selectedPackageId = Number(el.dataset.selectPkg);
+      const paketSec = document.getElementById("billing-paket-section");
+      const eceranSec = document.getElementById("billing-eceran-section");
+      const modePaketBtn = document.getElementById("mode-paket-btn");
+      const modeEceranBtn = document.getElementById("mode-eceran-btn");
+      if (paketSec) paketSec.style.display = "";
+      if (eceranSec) eceranSec.style.display = "none";
+      modePaketBtn?.classList.add("btn-primary");
+      modePaketBtn?.classList.remove("btn-secondary");
+      modeEceranBtn?.classList.remove("btn-primary");
+      modeEceranBtn?.classList.add("btn-secondary");
       renderBilling();
     });
   });
@@ -1537,28 +1646,65 @@ function renderAdminPc() {
   filterAdminPcTableRows();
   ensureTableDeleteConfirms();
 }
+function syncTopupForm(form) {
+  if (!form) return;
+  const select = form.querySelector(".topup-paket-select");
+  const selectedOption = select?.options?.[select.selectedIndex];
+  if (!selectedOption || !selectedOption.value) return;
+
+  const qtyInput = form.querySelector(".topup-qty-input, input[name='qty'], input[name='quantity']");
+  const hoursInput = form.querySelector(".topup-hours-input, input[name='durasi_jam']");
+  const zonaField = form.querySelector("select[name='id_zona'], input[name='id_zona']");
+  const totalPriceInput = form.querySelector("input[name='total_harga'], input[name='nominal']");
+  const previewEl = form.querySelector(".topup-summary-preview");
+
+  const qty = Math.max(1, parseInt(qtyInput?.value || "1", 10) || 1);
+  const baseHours = Math.max(0, parseInt(selectedOption.getAttribute("data-hours") || "0", 10) || 0);
+  const unitPrice = Math.max(0, parseInt(selectedOption.getAttribute("data-price") || "0", 10) || 0);
+  const zonaId = selectedOption.getAttribute("data-zona");
+
+  if (qtyInput && document.activeElement !== qtyInput) {
+    qtyInput.value = String(qty);
+  }
+  if (zonaField && zonaId) {
+    zonaField.value = zonaId;
+  }
+  if (hoursInput && baseHours > 0) {
+    hoursInput.value = String(baseHours * qty);
+  }
+  if (totalPriceInput) {
+    totalPriceInput.value = String(unitPrice * qty);
+  }
+  if (previewEl) {
+    const totalHours = baseHours * qty;
+    previewEl.textContent = `${totalHours} Jam • ${formatRupiah(unitPrice * qty)} (${qty}x)`;
+  }
+}
 function initAdminAccountPage() {
   const searchEl = document.getElementById("admin-account-search");
   if (searchEl) searchEl.addEventListener("input", renderAdminAccounts);
-  document.addEventListener("change", function (e) {
-    if (!e.target.classList || !e.target.classList.contains("topup-paket-select")) return;
-    const select = e.target;
-    const form = select.closest("form");
-    if (!form) return;
-    const selectedOption = select.options[select.selectedIndex];
-    const hoursInput = form.querySelector(".topup-hours-input");
-    const zonaSelect = form.querySelector('select[name="id_zona"]');
-    if (selectedOption && selectedOption.value) {
-      const hours = selectedOption.getAttribute("data-hours");
-      const zonaId = selectedOption.getAttribute("data-zona");
-      if (hoursInput && hours) {
-        hoursInput.value = hours;
-      }
-      if (zonaSelect && zonaId) {
-        zonaSelect.value = zonaId;
-      }
+
+  const handleTopupUpdate = function (e) {
+    const target = e.target;
+    if (!target || !target.classList) return;
+    if (
+      !target.classList.contains("topup-paket-select") &&
+      !target.classList.contains("topup-qty-input") &&
+      target.name !== "qty" &&
+      target.name !== "quantity"
+    ) {
+      return;
     }
+    syncTopupForm(target.closest("form"));
+  };
+
+  document.addEventListener("change", handleTopupUpdate);
+  document.addEventListener("input", handleTopupUpdate);
+
+  document.querySelectorAll("form .topup-paket-select").forEach(select => {
+    syncTopupForm(select.closest("form"));
   });
+
   renderAdminAccounts();
 }
 function renderAdminAccounts() {

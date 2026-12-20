@@ -5,7 +5,6 @@
 @section('content')
 @php
 $billsList = $paket ?? ($bills ?? ($packages ?? collect()));
-$eceranList = $eceran ?? collect();
 $zonesList = $zones ?? collect();
 $transactionsList = $transactions ?? ($transaksi ?? ($riwayatTransaksi ?? collect()));
 $accountsList = $user ?? ($users ?? ($accounts ?? ($akunPelanggan ?? collect())));
@@ -20,7 +19,6 @@ $destroyPackageUrlTemplate = \Illuminate\Support\Facades\Route::has('admin.billi
     id="admin-billing-root"
     class="container"
     data-bills='@json($billsList)'
-    data-eceran='@json($eceranList)'
     data-zones='@json($zonesList)'
     data-transactions='@json($transactionsList)'
     data-accounts='@json($accountsList)'
@@ -39,23 +37,6 @@ $destroyPackageUrlTemplate = \Illuminate\Support\Facades\Route::has('admin.billi
     </div>
 
     <div id="admin-zone-cards" class="grid-3"></div>
-
-    <div class="card mt-16">
-        <h3 style="margin-bottom:12px;">Data Eceran</h3>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Nama Eceran</th>
-                        <th>Zona</th>
-                        <th>Satuan / Durasi</th>
-                        <th>Harga</th>
-                    </tr>
-                </thead>
-                <tbody id="admin-eceran-body"></tbody>
-            </table>
-        </div>
-    </div>
 
     <div class="card mt-16">
         <div class="row-between" style="margin-bottom:12px;">

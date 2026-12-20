@@ -1,5 +1,6 @@
 @php
-$isKasirNav = (bool) ($hideBillingNav ?? false);
+$isKasirNav = (bool) ($isKasir ?? ($hideBillingNav ?? false));
+$hideDashboardNav = (bool) ($hideDashboardNav ?? $isKasirNav);
 $authUsername = auth()->user()->username ?? ($isKasirNav ? 'Kasir' : 'Admin');
 $authRoleAttr = $isKasirNav ? 'kasir' : 'admin';
 $sessionLabel = $isKasirNav ? "Kasir ({$authUsername})" : "Admin ({$authUsername})";
@@ -7,14 +8,18 @@ $sessionLabel = $isKasirNav ? "Kasir ({$authUsername})" : "Admin ({$authUsername
 
 <nav class="navbar navbar-admin">
     <div class="nav-brand">
-        <a href="{{ route('admin.dashboard') }}">{{ $isKasirNav ? 'Kasir Panel' : 'Admin Panel' }}</a>
+        <a href="{{ $hideDashboardNav ? route('admin.pc') : route('admin.dashboard') }}">
+            {{ $isKasirNav ? 'Kasir Panel' : 'Admin Panel' }}
+        </a>
     </div>
 
     <div class="nav-links nav-group">
+        @unless ($hideDashboardNav)
         <a href="{{ route('admin.dashboard') }}"
             class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active btn-primary' : 'btn-secondary' }}">
             Dashboard
         </a>
+        @endunless
         <a href="{{ route('admin.pc') }}"
             class="nav-link {{ request()->routeIs('admin.pc*') ? 'active btn-primary' : 'btn-secondary' }}">
             Manajemen PC

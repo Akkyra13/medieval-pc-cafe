@@ -9,43 +9,55 @@ $zonesList = $zones ?? collect();
 $usersList = $users ?? ($accounts ?? collect());
 
 $pcsCollection = $pcsList instanceof \Illuminate\Support\Collection ? $pcsList : collect($pcsList);
+
+$statusMap = [
+'Tersedia' => 'Tersedia',
+'Digunakan' => 'Digunakan',
+'Maintenance' => 'Maintenance',
+'A' => 'Tersedia',
+'O' => 'Digunakan',
+'M' => 'Maintenance',
+];
+
+$statusOptions = [
+'A' => 'Tersedia',
+'O' => 'Digunakan',
+'M' => 'Maintenance',
+];
+
+$formatPcStatus = function ($rawStatus) use ($statusMap) {
+$trimmed = trim((string) $rawStatus);
+$upper = strtoupper($trimmed);
+if (isset($statusMap[$trimmed])) {
+return $statusMap[$trimmed];
+}
+if (isset($statusMap[$upper])) {
+return $statusMap[$upper];
+}
+
+return match (strtolower($trimmed)) {
+'occupied', 'digunakan', 'terkunci', 'o' => 'Digunakan',
+'available', 'tersedia', 'a' => 'Tersedia',
+'maintenance', 'maintenace', 'm' => 'Maintenance',
+default => 'Tersedia',
+};
+};
+
+$isAvailableStatus = function ($rawStatus) use ($formatPcStatus) {
+return $formatPcStatus($rawStatus) === 'Tersedia';
+};
+
 $pcStatsData = $jumlPc ?? [
 'total' => $pcsCollection->count(),
-'occupied' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'O')->count(),
-'maintenance' => $pcsCollection->filter(fn($item) => in_array(strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))), ['M', 'MAINTENANCE', 'MAINTENACE'], true))->count(),
-'available' => $pcsCollection->filter(fn($item) => strtoupper((string) data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'A')->count(),
+'occupied' => $pcsCollection->filter(fn($item) => $formatPcStatus(data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'Digunakan')->count(),
+'maintenance' => $pcsCollection->filter(fn($item) => $formatPcStatus(data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'Maintenance')->count(),
+'available' => $pcsCollection->filter(fn($item) => $formatPcStatus(data_get($item, 'status_pc', data_get($item, 'status', ''))) === 'Tersedia')->count(),
 ];
 
 $totalPc = (int) data_get($pcStatsData, 'total', $pcsCollection->count());
 $occupiedPc = (int) data_get($pcStatsData, 'occupied', 0);
 $maintenancePc = (int) data_get($pcStatsData, 'maintenance', data_get($pcStatsData, 'maintenace', 0));
 $availablePc = (int) data_get($pcStatsData, 'available', 0);
-
-$statusMap = [
-'A' => 'Available',
-'O' => 'Occupied',
-'M' => 'Maintenance',
-];
-
-$statusOptions = array_keys($statusMap);
-
-$formatPcStatus = function ($rawStatus) use ($statusMap) {
-$key = strtoupper(trim((string) $rawStatus));
-if (isset($statusMap[$key])) {
-return $statusMap[$key];
-}
-
-return match (strtolower(trim((string) $rawStatus))) {
-'occupied', 'digunakan', 'terkunci' => 'Occupied',
-'available', 'tersedia' => 'Available',
-'maintenance', 'maintenace' => 'Maintenance',
-default => 'Available',
-};
-};
-
-$isAvailableStatus = function ($rawStatus) {
-return in_array(strtoupper(trim((string) $rawStatus)), ['A', 'AVAILABLE', 'TERSEDIA'], true);
-};
 
 $extractUserLabel = function ($val) {
 if (is_null($val) || $val === false) return null;
@@ -131,7 +143,7 @@ $uPc = data_get($u, 'active_pc')
 ?? data_get($u, 'sesiBermain.id_pc')
 ?? data_get($u, 'sesi_bermain.id_pc');
 
-if (!is_null($uPc) && (string) $uPc === (string) $pcId) {
+if (!is_null($uPc) && trim((string) $uPc) === trim((string) $pcId)) {
 $uName = data_get($u, 'username') ?? data_get($u, 'nama') ?? data_get($u, 'name');
 if (!is_null($uName) && trim((string) $uName) !== '') {
 return (string) $uName;
@@ -162,11 +174,11 @@ return '-';
             <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $totalPc }}</div>
         </div>
         <div class="card">
-            <div class="muted">Available</div>
+            <div class="muted">Tersedia</div>
             <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $availablePc }}</div>
         </div>
         <div class="card">
-            <div class="muted">Occupied</div>
+            <div class="muted">Digunakan</div>
             <div style="font-size:24px; font-weight:bold; margin-top:4px;">{{ $occupiedPc }}</div>
         </div>
         <div class="card">
@@ -181,8 +193,16 @@ return '-';
             @csrf
             <div class="grid-4">
                 <div class="form-group">
-                    <label for="pc-id-input">ID / Kode PC</label>
-                    <input id="pc-id-input" name="id_pc" class="form-control" type="text" placeholder="PC-07" value="{{ old('id_pc') }}" required>
+                    <label for="pc-id-input">ID / Kode PC (maks. 5 karakter)</label>
+                    <input
+                        id="pc-id-input"
+                        name="id_pc"
+                        class="form-control"
+                        type="text"
+                        maxlength="5"
+                        placeholder="PC-04 / NB-06 / RY-03"
+                        value="{{ old('id_pc') }}"
+                        required>
                     @error('id_pc') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
@@ -194,27 +214,34 @@ return '-';
                         $zId = data_get($zone, 'id_zona', data_get($zone, 'id'));
                         $zName = data_get($zone, 'nama_zona', data_get($zone, 'name'));
                         @endphp
-                        <option value="{{ $zId }}" {{ (string) old('id_zona') === (string) $zId ? 'selected' : '' }}>{{ $zName }}</option>
+                        <option value="{{ $zId }}" @selected((string) old('id_zona')===(string) $zId)>{{ $zName }}</option>
                         @endforeach
                         @else
-                        <option value="1" {{ old('id_zona') == '1' ? 'selected' : '' }}>Commoner</option>
-                        <option value="2" {{ old('id_zona') == '2' ? 'selected' : '' }}>Noble</option>
-                        <option value="3" {{ old('id_zona') == '3' ? 'selected' : '' }}>Royalty</option>
+                        <option value="1" @selected((string) old('id_zona')==='1' )>Commoner</option>
+                        <option value="2" @selected((string) old('id_zona')==='2' )>Noble</option>
+                        <option value="3" @selected((string) old('id_zona')==='3' )>Royalty</option>
                         @endif
                     </select>
                     @error('id_zona') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
                     <label for="pc-ip-input">IP Address</label>
-                    <input id="pc-ip-input" name="ip_address" class="form-control" type="text" placeholder="192.168.1.107" value="{{ old('ip_address') }}" required>
+                    <input
+                        id="pc-ip-input"
+                        name="ip_address"
+                        class="form-control"
+                        type="text"
+                        maxlength="15"
+                        placeholder="192.168.1.104"
+                        value="{{ old('ip_address') }}">
                     @error('ip_address') <small class="text-danger">{{ $message }}</small> @enderror
                 </div>
                 <div class="form-group">
-                    <label for="pc-status-input">Status</label>
+                    <label for="pc-status-input">Status PC</label>
                     <select id="pc-status-input" name="status_pc" class="form-control" required>
-                        @foreach ($statusOptions as $stCode)
-                        <option value="{{ $stCode }}" {{ strtoupper((string) old('status_pc', old('status', 'A'))) === $stCode ? 'selected' : '' }}>
-                            {{ $statusMap[$stCode] }}
+                        @foreach ($statusOptions as $stCode => $stLabel)
+                        <option value="{{ $stCode }}" @selected(strtoupper((string) old('status_pc', old('status', 'A' )))===$stCode)>
+                            {{ $stLabel }}
                         </option>
                         @endforeach
                     </select>
@@ -227,11 +254,11 @@ return '-';
 
     <div class="card mt-16">
         <div class="toolbar">
-            <input id="admin-pc-search" class="form-control" type="text" placeholder="Cari zona, status, atau user...">
+            <input id="admin-pc-search" class="form-control" type="text" placeholder="Cari PC, zona, IP, status, atau user...">
             <select id="admin-pc-status" class="form-control" style="max-width:220px;">
                 <option value="ALL">Semua Status</option>
-                @foreach ($statusOptions as $stCode)
-                <option value="{{ $statusMap[$stCode] }}">{{ $statusMap[$stCode] }}</option>
+                @foreach ($statusOptions as $stCode => $stLabel)
+                <option value="{{ $stLabel }}">{{ $stLabel }}</option>
                 @endforeach
             </select>
         </div>
@@ -242,6 +269,7 @@ return '-';
                     <tr>
                         <th>PC</th>
                         <th>Zona</th>
+                        <th>IP Address</th>
                         <th>Status</th>
                         <th>User Aktif</th>
                         <th>Update & Hapus</th>
@@ -250,29 +278,36 @@ return '-';
                 <tbody id="admin-pc-body">
                     @foreach ($pcsList as $pc)
                     @php
-                    $pcId = data_get($pc, 'id_pc', data_get($pc, 'id'));
-                    $pcZoneName = data_get($pc, 'nama_zona', data_get($pc, 'zone.nama_zona', data_get($pc, 'zone.name', data_get($pc, 'id_zona', data_get($pc, 'zoneId', 1)))));
-                    $rawPcStatus = data_get($pc, 'status_pc', data_get($pc, 'status', 'A'));
-                    $pcStatusLabel = $formatPcStatus($rawPcStatus);
-                    $pcUser = $resolvePcUser($pc, $pcId, $rawPcStatus);
+                    $pcId = trim((string) data_get($pc, 'id_pc', data_get($pc, 'id')));
+                    $pcZoneId = data_get($pc, 'id_zona', data_get($pc, 'zoneId', 1));
+                    $pcZoneName = data_get($pc, 'nama_zona', data_get($pc, 'zone.nama_zona', data_get($pc, 'zone.name', $pcZoneId)));
+                    $pcIp = trim((string) data_get($pc, 'ip_address', ''));
+                    $rawPcStatus = strtoupper(trim((string) data_get($pc, 'status_pc', data_get($pc, 'status', 'A'))));
+                    $pcStatusCode = in_array($rawPcStatus, ['A', 'O', 'M'], true)
+                    ? $rawPcStatus
+                    : match (strtolower($rawPcStatus)) {
+                    'digunakan', 'occupied', 'terkunci' => 'O',
+                    'maintenance', 'maintenace' => 'M',
+                    default => 'A',
+                    };
+                    $pcStatusLabel = $statusOptions[$pcStatusCode];
+                    $pcUser = $resolvePcUser($pc, $pcId, $pcStatusCode);
                     @endphp
                     <tr data-status="{{ $pcStatusLabel }}">
                         <td>{{ $pcId }}</td>
                         <td>{{ $pcZoneName }}</td>
+                        <td>{{ $pcIp !== '' ? $pcIp : '-' }}</td>
                         <td>{{ $pcStatusLabel }}</td>
                         <td>{{ $pcUser }}</td>
                         <td>
                             <form action="{{ route('admin.pc.update', $pcId) }}" method="POST" style="display:inline-flex; gap:6px; align-items:center;" data-flash="Memperbarui status PC {{ $pcId }}...">
                                 @csrf
                                 @method('PUT')
+                                <input type="hidden" name="id_zona" value="{{ $pcZoneId }}">
+                                <input type="hidden" name="ip_address" value="{{ $pcIp }}">
                                 <select name="status_pc" class="form-control" style="width:auto;">
-                                    @foreach ($statusOptions as $stCode)
-                                    @php
-                                    $stLabel = $statusMap[$stCode];
-                                    $isSelected = strtoupper(trim((string) $rawPcStatus)) === $stCode
-                                    || $pcStatusLabel === $stLabel;
-                                    @endphp
-                                    <option value="{{ $stCode }}" {{ $isSelected ? 'selected' : '' }}>{{ $stLabel }}</option>
+                                    @foreach ($statusOptions as $stCode => $stLabel)
+                                    <option value="{{ $stCode }}" @selected($pcStatusCode===$stCode)>{{ $stLabel }}</option>
                                     @endforeach
                                 </select>
                                 <button class="btn btn-secondary btn-sm" type="submit">Update</button>

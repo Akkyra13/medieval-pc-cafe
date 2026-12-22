@@ -21,12 +21,12 @@ const warnetStore = {
     { id: 4, zoneId: 3, name: "Royalty Session", hours: 2, price: 48000, active: true }
   ],
   pcs: [
-    { id: "PC-01", zoneId: 1, status: "Tersedia", user: null },
-    { id: "PC-02", zoneId: 1, status: "Digunakan", user: null },
-    { id: "PC-03", zoneId: 1, status: "Tersedia", user: null },
-    { id: "PC-04", zoneId: 2, status: "Digunakan", user: null },
-    { id: "PC-05", zoneId: 2, status: "Tersedia", user: null },
-    { id: "PC-06", zoneId: 3, status: "Maintenance", user: null }
+    { id: "PC-01", zoneId: 1, ipAddress: "192.168.1.101", status: "Tersedia", user: null },
+    { id: "PC-02", zoneId: 1, ipAddress: "192.168.1.102", status: "Digunakan", user: null },
+    { id: "PC-03", zoneId: 1, ipAddress: "192.168.1.103", status: "Tersedia", user: null },
+    { id: "PC-04", zoneId: 2, ipAddress: "192.168.1.201", status: "Digunakan", user: null },
+    { id: "PC-05", zoneId: 2, ipAddress: "192.168.1.202", status: "Tersedia", user: null },
+    { id: "PC-06", zoneId: 3, ipAddress: "192.168.1.301", status: "Maintenance", user: null }
   ],
   accounts: [],
   transactions: []
@@ -233,13 +233,12 @@ function normalizeZones(rawZones, allowFallback = true) {
              b.price !== null && Number.isFinite(Number(b.price)) && Number(b.price) > 0
       );
       if (zoneBills.length > 0) {
-        const ratesFromBills = zoneBills.map(b => {
-          const hrs = b.hours !== null && Number.isFinite(Number(b.hours)) && Number(b.hours) > 0
-            ? Number(b.hours)
-            : 1;
-          return Math.round(Number(b.price) / hrs);
-        });
-        parsedRate = ratesFromBills[0];
+        const regulerBill = zoneBills.find(b => String(b.name).toLowerCase().includes("reguler"));
+        const targetBill = regulerBill || zoneBills[0];
+        const hrs = targetBill.hours !== null && Number.isFinite(Number(targetBill.hours)) && Number(targetBill.hours) > 0
+          ? Number(targetBill.hours)
+          : 1;
+        parsedRate = Math.round(Number(targetBill.price) / hrs);
       }
     }
     const rawName = pickFirstValue(
@@ -312,9 +311,12 @@ function normalizePcs(rawPcs) {
     ) || EMPTY_DATA_TEXT;
     const mappedStatus = statusLookup[rawStatusText.toLowerCase()];
     const statusText = mappedStatus || rawStatusText;
+    const rawId = String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "kode_unit", "nomor_pc", "no_pc", "nama_pc", "pc.kode_pc", "pc.nama_pc"], EMPTY_DATA_TEXT)).trim();
+    const rawIp = String(pickFirstValue(pc, ["ipAddress", "ip_address", "ip"], "")).trim();
     return {
-      id: String(pickFirstValue(pc, ["id", "id_pc", "kode_pc", "kode_unit", "nomor_pc", "no_pc", "nama_pc", "pc.kode_pc", "pc.nama_pc"], EMPTY_DATA_TEXT)),
+      id: rawId || EMPTY_DATA_TEXT,
       zoneId: parseNumberSafe(pickFirstValue(pc, ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id", "pc.id_zona"], 1), 1),
+      ipAddress: rawIp || null,
       status: statusText,
       user: resolvedUser && !isEmptyPlaceholder(resolvedUser) ? String(resolvedUser) : null
     };
@@ -380,6 +382,14 @@ function extractPriceFromBill(rawBill, fallbackPrice = null) {
   }
   return fallbackPrice;
 }
+function parseActiveFlag(activeRaw) {
+  if (activeRaw === null || activeRaw === undefined) return true;
+  if (typeof activeRaw === "string") {
+    const normalized = activeRaw.trim().toLowerCase();
+    return !["0", "false", "f", "nonaktif", "inactive", "tidak aktif"].includes(normalized);
+  }
+  return Boolean(activeRaw);
+}
 function normalizeBills(rawBills, allowFallback = true) {
   if (!Array.isArray(rawBills) || rawBills.length === 0) {
     return allowFallback ? warnetStore.packages : [];
@@ -415,11 +425,7 @@ function normalizeBills(rawBills, allowFallback = true) {
       : null;
     const parsedPrice = extractPriceFromBill(p, null);
     const activeRaw = pickFirstValue(p, ["active", "is_active", "aktif", "status_aktif", "status"], null);
-    const isActive = activeRaw === null
-      ? true
-      : (typeof activeRaw === "string"
-        ? !["0", "false", "nonaktif", "inactive", "tidak aktif"].includes(activeRaw.toLowerCase())
-        : Boolean(activeRaw));
+    const isActive = parseActiveFlag(activeRaw);
     const zoneIdRaw = pickFirstValue(
       p,
       ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id", "paket.id_zona"],
@@ -434,100 +440,49 @@ function normalizeBills(rawBills, allowFallback = true) {
     );
     return {
       id: parseNumberSafe(pickFirstValue(p, ["id", "id_paket", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1),
+      id_paket: parseNumberSafe(pickFirstValue(p, ["id_paket", "id", "id_bill", "paket_id", "bill_id"], idx + 1), idx + 1),
       zoneId: zoneIdRaw !== null ? parseNumberSafe(zoneIdRaw, null) : null,
+      id_zona: zoneIdRaw !== null ? parseNumberSafe(zoneIdRaw, null) : null,
       zoneName: zoneNameRaw || EMPTY_DATA_TEXT,
       name: pkgName,
+      nama_paket: pkgName,
       hours: parsedHours !== null && Number.isFinite(parsedHours) ? parsedHours : null,
+      durasi_jam: parsedHours !== null && Number.isFinite(parsedHours) ? parsedHours : null,
       price: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
-      active: isActive
+      harga_paket: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
+      active: isActive,
+      status_aktif: isActive
     };
   });
 }
 function normalizeEceran(rawEceran) {
-  if (!Array.isArray(rawEceran) || rawEceran.length === 0) return [];
   const rootEl =
     document.getElementById("admin-billing-root") ||
     document.getElementById("billing-page-root");
+  const rawBills =
+    parseJsonAttr(rootEl, "bills", null) ??
+    parseJsonAttr(rootEl, "packages", null);
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null), true);
-  return rawEceran.map((item, idx) => {
-    const nama = extractTextFromCandidate(
-      pickFirstValue(item, [
-        "nama_eceran",
-        "nama_item",
-        "nama_layanan",
-        "nama",
-        "name",
-        "judul",
-        "eceran.nama_eceran",
-        "eceran.nama",
-        "eceran.name"
-      ], EMPTY_DATA_TEXT)
-    ) || EMPTY_DATA_TEXT;
-    const zonaIdRaw = pickFirstValue(
-      item,
-      ["zoneId", "id_zona", "zona_id", "zone_id", "zona.id_zona", "zona.id"],
-      null
-    );
-    const matchedZone = zonaIdRaw !== null
-      ? zones.find(z => Number(z.id) === Number(parseNumberSafe(zonaIdRaw, NaN)))
+
+  const sourceList =
+    Array.isArray(rawEceran) && rawEceran.length > 0
+      ? rawEceran
+      : (Array.isArray(rawBills) ? rawBills : []);
+
+  if (sourceList.length === 0) return [];
+
+  return normalizeBills(sourceList, false).map(item => {
+    const matchedZone = item.zoneId !== null
+      ? zones.find(z => Number(z.id) === Number(item.zoneId))
       : null;
-    const zonaRaw = extractTextFromCandidate(
-      pickFirstValue(item, [
-        "nama_zona",
-        "zona",
-        "zone",
-        "zona.nama_zona",
-        "zona.name",
-        "eceran.zona"
-      ], "")
-    );
-    const zona = !isEmptyPlaceholder(zonaRaw)
-      ? zonaRaw
-      : (!isEmptyPlaceholder(matchedZone?.name) ? matchedZone.name : EMPTY_DATA_TEXT);
-    const satuanRaw = extractTextFromCandidate(
-      pickFirstValue(item, [
-        "satuan",
-        "unit",
-        "durasi_satuan",
-        "durasi_jam",
-        "durasi",
-        "hours",
-        "jam"
-      ], "")
-    );
-    const menitRaw = extractTextFromCandidate(
-      pickFirstValue(item, ["durasi_menit", "menit", "minutes"], "")
-    );
-    let satuan = EMPTY_DATA_TEXT;
-    if (!isEmptyPlaceholder(satuanRaw)) {
-      satuan = /^\d+$/.test(satuanRaw) ? `${satuanRaw} Jam` : satuanRaw;
-    } else if (!isEmptyPlaceholder(menitRaw)) {
-      satuan = /^\d+$/.test(menitRaw) ? `${menitRaw} Menit` : menitRaw;
-    }
-    const hargaCandidate = pickFirstValue(item, [
-      "harga_eceran",
-      "harga_item",
-      "harga_satuan",
-      "harga_per_jam",
-      "tarif_eceran",
-      "tarif_per_jam",
-      "tarif",
-      "harga",
-      "price",
-      "nominal",
-      "biaya",
-      "eceran.harga",
-      "eceran.price"
-    ], null);
-    const hargaRaw = hargaCandidate !== null && String(hargaCandidate).trim() !== ""
-      ? parseNumberSafe(hargaCandidate, null)
-      : null;
+    const zoneName = !isEmptyPlaceholder(matchedZone?.name)
+      ? matchedZone.name
+      : (!isEmptyPlaceholder(item.zoneName) ? item.zoneName : EMPTY_DATA_TEXT);
+    const hoursText = item.hours !== null && item.hours !== undefined ? `${item.hours} Jam` : EMPTY_DATA_TEXT;
     return {
-      id: parseNumberSafe(pickFirstValue(item, ["id", "id_eceran", "id_item", "eceran_id"], idx + 1), idx + 1),
-      name: nama,
-      zoneName: zona,
-      unit: satuan,
-      price: hargaRaw
+      ...item,
+      zoneName,
+      unit: hoursText
     };
   });
 }
@@ -1254,36 +1209,49 @@ function getBillingQuantity() {
   return Number.isFinite(qty) && qty >= 1 ? qty : 1;
 }
 function getEceranHours() {
-  const hoursInput = document.getElementById("eceran-hours-input");
-  const raw = hoursInput ? hoursInput.value : warnetStore.eceranHours;
-  const hrs = parseInt(raw || 1, 10);
+  const { packages, eceran } = getResolvedBillingData();
+  const zoneId = Number(warnetStore.selectedEceranZoneId);
+  const match =
+    eceran.find(item => Number(item.zoneId) === zoneId && item.active !== false) ||
+    packages.find(
+      item =>
+        Number(item.zoneId) === zoneId &&
+        item.active !== false &&
+        String(item.name).toLowerCase().includes("reguler")
+    );
+  const hrs = parseInt(match?.hours ?? warnetStore.eceranHours ?? 1, 10);
   return Number.isFinite(hrs) && hrs >= 1 ? hrs : 1;
 }
 function getOrderDetails() {
-  const { zones, packages } = getResolvedBillingData();
+  const { zones, packages, eceran } = getResolvedBillingData();
   const qty = getBillingQuantity();
   if (warnetStore.billingMode === "eceran") {
-    const hours = getEceranHours();
     const zone =
       zones.find(z => Number(z.id) === Number(warnetStore.selectedEceranZoneId)) ||
       zones[0] ||
       warnetStore.zones[0];
     const zoneName = !isEmptyPlaceholder(zone?.name) ? zone.name : EMPTY_DATA_TEXT;
-    const ratePerHour = zone?.ratePerHour !== null && zone?.ratePerHour !== undefined
-      ? Math.max(0, Number(zone.ratePerHour))
-      : 0;
-    const total = ratePerHour * hours * qty;
+    const matchedItem =
+      eceran.find(item => Number(item.zoneId) === Number(zone?.id) && item.active !== false) ||
+      packages.find(item => Number(item.zoneId) === Number(zone?.id) && item.active !== false) ||
+      null;
+    const hours = Math.max(1, parseNumberSafe(matchedItem?.hours, getEceranHours()));
+    const unitPrice = matchedItem?.price !== null && matchedItem?.price !== undefined
+      ? Math.max(0, Number(matchedItem.price))
+      : (zone?.ratePerHour !== null && zone?.ratePerHour !== undefined
+        ? Math.max(0, Number(zone.ratePerHour))
+        : 0);
     return {
       mode: "eceran",
       zoneId: zone?.id ?? "",
       zoneName,
-      pkg: null,
+      pkg: matchedItem,
       hours,
       qty,
-      unitPrice: ratePerHour,
-      unitPriceLabel: `${formatRupiah(ratePerHour)} / jam`,
-      label: `Eceran ${hours} Jam`,
-      total,
+      unitPrice,
+      unitPriceLabel: formatRupiah(unitPrice),
+      label: matchedItem ? `${matchedItem.name} (${hours} Jam)` : `Reguler ${hours} Jam`,
+      total: unitPrice * qty,
       minutes: hours * 60 * qty
     };
   }
@@ -1429,8 +1397,8 @@ function syncBillingHiddenInputs() {
   const totalInput = document.getElementById("billing-total-price");
   if (modeInput) modeInput.value = order.mode;
   if (zoneInput) zoneInput.value = order.zoneId;
-  if (pkgInput) pkgInput.value = order.mode === "eceran" ? "" : (order.pkg ? order.pkg.id : "");
-  if (hoursInput) hoursInput.value = order.mode === "eceran" ? order.hours : 0;
+  if (pkgInput) pkgInput.value = order.mode === "eceran" ? (order.pkg ? order.pkg.id : "") : (order.pkg ? order.pkg.id : "");
+  if (hoursInput) hoursInput.value = order.hours;
   if (qtyHiddenInput) qtyHiddenInput.value = order.qty;
   if (quantityHiddenInput) quantityHiddenInput.value = order.qty;
   if (totalInput) totalInput.value = order.total;
@@ -1476,10 +1444,6 @@ function renderBilling() {
   const qtyInput = document.getElementById("billing-qty-input");
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(getBillingQuantity());
-  }
-  const hoursInput = document.getElementById("eceran-hours-input");
-  if (hoursInput && document.activeElement !== hoursInput) {
-    hoursInput.value = String(getEceranHours());
   }
   document.querySelectorAll(".eceran-zone-card").forEach(card => {
     card.classList.toggle("active", Number(card.dataset.zoneId) === Number(warnetStore.selectedEceranZoneId));
@@ -1651,18 +1615,15 @@ function syncTopupForm(form) {
   const select = form.querySelector(".topup-paket-select");
   const selectedOption = select?.options?.[select.selectedIndex];
   if (!selectedOption || !selectedOption.value) return;
-
   const qtyInput = form.querySelector(".topup-qty-input, input[name='qty'], input[name='quantity']");
   const hoursInput = form.querySelector(".topup-hours-input, input[name='durasi_jam']");
   const zonaField = form.querySelector("select[name='id_zona'], input[name='id_zona']");
   const totalPriceInput = form.querySelector("input[name='total_harga'], input[name='nominal']");
   const previewEl = form.querySelector(".topup-summary-preview");
-
   const qty = Math.max(1, parseInt(qtyInput?.value || "1", 10) || 1);
   const baseHours = Math.max(0, parseInt(selectedOption.getAttribute("data-hours") || "0", 10) || 0);
   const unitPrice = Math.max(0, parseInt(selectedOption.getAttribute("data-price") || "0", 10) || 0);
   const zonaId = selectedOption.getAttribute("data-zona");
-
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(qty);
   }
@@ -1683,7 +1644,6 @@ function syncTopupForm(form) {
 function initAdminAccountPage() {
   const searchEl = document.getElementById("admin-account-search");
   if (searchEl) searchEl.addEventListener("input", renderAdminAccounts);
-
   const handleTopupUpdate = function (e) {
     const target = e.target;
     if (!target || !target.classList) return;
@@ -1697,14 +1657,11 @@ function initAdminAccountPage() {
     }
     syncTopupForm(target.closest("form"));
   };
-
   document.addEventListener("change", handleTopupUpdate);
   document.addEventListener("input", handleTopupUpdate);
-
   document.querySelectorAll("form .topup-paket-select").forEach(select => {
     syncTopupForm(select.closest("form"));
   });
-
   renderAdminAccounts();
 }
 function renderAdminAccounts() {
@@ -1930,16 +1887,18 @@ function renderAdminBilling() {
   const eceranBodyEl = document.getElementById("admin-eceran-body");
   if (eceranBodyEl) {
     if (!Array.isArray(eceran) || eceran.length === 0) {
-      eceranBodyEl.innerHTML = `<tr><td colspan="4" class="muted">${EMPTY_DATA_TEXT}</td></tr>`;
+      eceranBodyEl.innerHTML = `<tr><td colspan="5" class="muted">${EMPTY_DATA_TEXT}</td></tr>`;
     } else {
       eceranBodyEl.innerHTML = eceran.map(item => {
         const hasPrice = item.price !== null && item.price !== undefined && Number.isFinite(Number(item.price));
+        const statusText = item.active === null || item.active === undefined ? EMPTY_DATA_TEXT : (item.active ? "Aktif" : "Nonaktif");
         return `
           <tr>
             <td>${!isEmptyPlaceholder(item.name) ? item.name : EMPTY_DATA_TEXT}</td>
             <td>${!isEmptyPlaceholder(item.zoneName) ? item.zoneName : EMPTY_DATA_TEXT}</td>
             <td>${!isEmptyPlaceholder(item.unit) ? item.unit : EMPTY_DATA_TEXT}</td>
             <td>${hasPrice ? formatRupiah(item.price) : EMPTY_DATA_TEXT}</td>
+            <td>${statusText}</td>
           </tr>
         `;
       }).join("");

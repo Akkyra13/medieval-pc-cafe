@@ -5,12 +5,14 @@
 @section('content')
 @php
 $billsList = $paket ?? ($bills ?? ($packages ?? collect()));
+$eceranList = $eceran ?? collect();
 $zonesList = $zones ?? collect();
 @endphp
 <main
     id="billing-page-root"
     class="container"
     data-bills='@json($billsList)'
+    data-eceran='@json($eceranList)'
     data-zones='@json($zonesList)'>
     <div class="section-header">
         <div>
@@ -40,7 +42,7 @@ $zonesList = $zones ?? collect();
             <div class="grid-3" id="billing-eceran-zones">
                 @foreach($zonesList as $zone)
                 @php
-                $zoneId = data_get($zone, 'id') ?? data_get($zone, 'id_zona') ?? '';
+                $zoneId = data_get($zone, 'id_zona') ?? data_get($zone, 'id') ?? '';
                 $zoneName = data_get($zone, 'nama_zona') ?? data_get($zone, 'name') ?? 'Zona';
                 $rate = (int) (data_get($zone, 'tarif_per_jam') ?? data_get($zone, 'harga_per_jam') ?? data_get($zone, 'price_per_hour') ?? 0);
                 $spec = data_get($zone, 'spesifikasi') ?? data_get($zone, 'spec') ?? '';
@@ -62,18 +64,6 @@ $zonesList = $zones ?? collect();
                     @endif
                 </button>
                 @endforeach
-            </div>
-
-            <div class="form-group mt-16" style="max-width:300px;">
-                <label for="eceran-hours-input">Durasi Eceran (Jam)</label>
-                <input
-                    id="eceran-hours-input"
-                    type="number"
-                    min="1"
-                    max="24"
-                    value="1"
-                    class="form-control"
-                    oninput="recalcBillingSummary()">
             </div>
         </div>
     </div>

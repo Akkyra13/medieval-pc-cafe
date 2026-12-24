@@ -463,14 +463,11 @@ function normalizeEceran(rawEceran) {
     parseJsonAttr(rootEl, "bills", null) ??
     parseJsonAttr(rootEl, "packages", null);
   const zones = normalizeZones(parseJsonAttr(rootEl, "zones", null), true);
-
   const sourceList =
     Array.isArray(rawEceran) && rawEceran.length > 0
       ? rawEceran
       : (Array.isArray(rawBills) ? rawBills : []);
-
   if (sourceList.length === 0) return [];
-
   return normalizeBills(sourceList, false).map(item => {
     const matchedZone = item.zoneId !== null
       ? zones.find(z => Number(z.id) === Number(item.zoneId))
@@ -1226,21 +1223,41 @@ function getOrderDetails() {
   const { zones, packages, eceran } = getResolvedBillingData();
   const qty = getBillingQuantity();
   if (warnetStore.billingMode === "eceran") {
+    const fallbackZone = warnetStore.zones.find(z => Number(z.id) === Number(warnetStore.selectedEceranZoneId)) || warnetStore.zones[0];
     const zone =
       zones.find(z => Number(z.id) === Number(warnetStore.selectedEceranZoneId)) ||
       zones[0] ||
-      warnetStore.zones[0];
-    const zoneName = !isEmptyPlaceholder(zone?.name) ? zone.name : EMPTY_DATA_TEXT;
+      fallbackZone;
+    const zoneName = !isEmptyPlaceholder(zone?.name)
+      ? zone.name
+      : (!isEmptyPlaceholder(fallbackZone?.name) ? fallbackZone.name : EMPTY_DATA_TEXT);
     const matchedItem =
       eceran.find(item => Number(item.zoneId) === Number(zone?.id) && item.active !== false) ||
-      packages.find(item => Number(item.zoneId) === Number(zone?.id) && item.active !== false) ||
+      packages.find(
+        item =>
+          Number(item.zoneId) === Number(zone?.id) &&
+          item.active !== false &&
+          String(item.name).toLowerCase().includes("reguler")
+      ) ||
       null;
     const hours = Math.max(1, parseNumberSafe(matchedItem?.hours, getEceranHours()));
-    const unitPrice = matchedItem?.price !== null && matchedItem?.price !== undefined
-      ? Math.max(0, Number(matchedItem.price))
-      : (zone?.ratePerHour !== null && zone?.ratePerHour !== undefined
-        ? Math.max(0, Number(zone.ratePerHour))
-        : 0);
+    const rawItemPrice = matchedItem?.price;
+    const itemPrice = rawItemPrice !== null && rawItemPrice !== undefined && String(rawItemPrice).trim() !== ""
+      ? Number(rawItemPrice)
+      : null;
+    const rawZoneRate = zone?.ratePerHour;
+    const zoneRate = rawZoneRate !== null && rawZoneRate !== undefined && String(rawZoneRate).trim() !== ""
+      ? Number(rawZoneRate)
+      : null;
+    const fallbackRate = fallbackZone?.ratePerHour !== undefined ? Number(fallbackZone.ratePerHour) : 0;
+    let unitPrice = 0;
+    if (itemPrice !== null && Number.isFinite(itemPrice) && itemPrice > 0) {
+      unitPrice = itemPrice;
+    } else if (zoneRate !== null && Number.isFinite(zoneRate) && zoneRate > 0) {
+      unitPrice = zoneRate;
+    } else if (Number.isFinite(fallbackRate) && fallbackRate > 0) {
+      unitPrice = fallbackRate;
+    }
     return {
       mode: "eceran",
       zoneId: zone?.id ?? "",
@@ -1250,7 +1267,7 @@ function getOrderDetails() {
       qty,
       unitPrice,
       unitPriceLabel: formatRupiah(unitPrice),
-      label: matchedItem ? `${matchedItem.name} (${hours} Jam)` : `Reguler ${hours} Jam`,
+      label: matchedItem ? `${matchedItem.name} (${hours} Jam)` : `${zoneName} Reguler ${hours} Jam`,
       total: unitPrice * qty,
       minutes: hours * 60 * qty
     };
@@ -1283,6 +1300,42 @@ function getOrderDetails() {
     total: unitPrice * qty,
     minutes: pkgHours * 60 * qty
   };
+}
+function syncEceranZoneCards(zones, packages, eceran) {
+  document.querySelectorAll(".eceran-zone-card").forEach(card => {
+    const zoneId = Number(card.dataset.zoneId);
+    card.classList.toggle("active", zoneId === Number(warnetStore.selectedEceranZoneId));
+    const zone = zones.find(z => Number(z.id) === zoneId);
+    const fallbackZone = warnetStore.zones.find(z => Number(z.id) === zoneId);
+    const matchedItem =
+      eceran.find(item => Number(item.zoneId) === zoneId && item.active !== false) ||
+      packages.find(
+        item =>
+          Number(item.zoneId) === zoneId &&
+          item.active !== false &&
+          String(item.name).toLowerCase().includes("reguler")
+      ) ||
+      null;
+    const itemPrice = matchedItem?.price !== null && matchedItem?.price !== undefined
+      ? Number(matchedItem.price)
+      : null;
+    const zoneRate = zone?.ratePerHour !== null && zone?.ratePerHour !== undefined
+      ? Number(zone.ratePerHour)
+      : null;
+    const fallbackRate = fallbackZone?.ratePerHour !== undefined ? Number(fallbackZone.ratePerHour) : 0;
+    const rate = (itemPrice !== null && Number.isFinite(itemPrice) && itemPrice > 0)
+      ? itemPrice
+      : ((zoneRate !== null && Number.isFinite(zoneRate) && zoneRate > 0) ? zoneRate : fallbackRate);
+    const priceEl =
+      card.querySelector("[data-eceran-rate], .eceran-rate, .zone-rate") ||
+      Array.from(card.querySelectorAll("div")).find(el => /\/\s*jam/i.test(el.textContent || ""));
+    if (priceEl && rate > 0) {
+      priceEl.textContent = `${formatRupiah(rate)} / jam`;
+    }
+    if (rate > 0) {
+      card.dataset.rate = String(rate);
+    }
+  });
 }
 window.setBillingMode = function(mode) {
   warnetStore.billingMode = mode === "eceran" ? "eceran" : "paket";
@@ -1415,7 +1468,7 @@ function updateBillingSummaryText() {
   if (sumTotalEl) sumTotalEl.textContent = `${formatRupiah(order.total)} (${order.qty}x)`;
 }
 function renderBilling() {
-  const { zones, packages } = getResolvedBillingData();
+  const { zones, packages, eceran } = getResolvedBillingData();
   const pkgsEl = document.getElementById("billing-packages");
   if (pkgsEl) {
     const activePkgs = packages.filter(p => p.active);
@@ -1445,9 +1498,7 @@ function renderBilling() {
   if (qtyInput && document.activeElement !== qtyInput) {
     qtyInput.value = String(getBillingQuantity());
   }
-  document.querySelectorAll(".eceran-zone-card").forEach(card => {
-    card.classList.toggle("active", Number(card.dataset.zoneId) === Number(warnetStore.selectedEceranZoneId));
-  });
+  syncEceranZoneCards(zones, packages, eceran);
   document.querySelectorAll("[data-select-pkg]").forEach(el => {
     el.addEventListener("click", () => {
       warnetStore.billingMode = "paket";
